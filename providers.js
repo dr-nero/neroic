@@ -119,6 +119,12 @@ export function assemble({ address, photos, resolutions = {} }, claims, provider
       flags.push({ code: 'conflict', fieldId: id });
     }
   }
+  for (const { id } of fields) {
+    const entry = resolutions[id];
+    if (entry?.key === 'manual' && !items[id].value && !items[id].status) {
+      items[id] = { value: entry.value, evidence: [{ source: 'installer_input', quote: entry.value }], confidence: 1, manual: true };
+    }
+  }
   for (const field of fields) {
     if (field.required && !items[field.id].value) flags.push({ code: 'required_field_missing', fieldId: field.id });
   }

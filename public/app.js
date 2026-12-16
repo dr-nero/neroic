@@ -7,7 +7,7 @@ const app = document.querySelector('#app');
 const top = document.querySelector('#top');
 const notice = document.querySelector('#notice');
 let lang = localStorage.getItem('lang') === 'de' ? 'de' : 'en';
-let current, visits = [], evaluation, view = 'capture', segment = '1.1', fresh = false;
+let current, visits = [], evaluation, step = 'memo', slotId, photoSel, reviewField, segment = '1.1', fresh = false;
 let stream, recorder, audioChunks = [], recordingVisit, recordingTimer, consent = false;
 let pending = false, toastTimer;
 const t = key => copy[key]?.[lang === 'de' ? 1 : 0] ?? copy.unavailable[lang === 'de' ? 1 : 0];
@@ -15,10 +15,8 @@ const label = pair => pair[lang === 'de' ? 1 : 0];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const base = id => '/api/visits/' + encodeURIComponent(id ?? current.id);
 const media = name => base() + '/media/' + name;
-const segmentName = id => label(segments.find(row => row[0] === id).slice(1));
 const btn = (action, caption, cls = '', data = '') => '<button type="button" class="action ' + cls + '" data-action="' + action + '" ' + data + '>' + esc(caption) + '</button>';
 const issuesText = issues => issues.map(t).join(', ');
-const tabs = ['capture', 'plan', 'handoff'];
 const isSample = id => /^home-[1-3]$/.test(id);
 const visitName = row => isSample(row.id) ? t('sample') + ' ' + row.id.at(-1) : row.address;
 
@@ -44,52 +42,72 @@ function message(text) {
   toastTimer = setTimeout(() => { notice.textContent = ''; }, 5500);
 }
 
-const conflicts = () => current.survey.flags.filter(flag => flag.code === 'conflict').length;
-function missing() {
-  return current.survey.flags.filter(flag => ['required_field_missing', 'required_photo_missing'].includes(flag.code)).length;
+const openCodes = ['conflict', 'required_field_missing', 'required_photo_missing', 'main_fuse_not_photographed', 'photo_content_mismatch'];
+const icons = { done: '✓', flag: '!', part: '◐', todo: '' };
+const usable = photo => !photo.quality.length && photo.vision?.matchesSlot !== false;
+const slotPhotos = id => current.photos.filter(photo => photo.slot === id);
+const slotFlags = id => current.survey.flags.filter(flag => flag.slotId === id && openCodes.includes(flag.code));
+const roofMock = slot => slot.id === 'roof_overview' && current.roofFallback && !slotPhotos(slot.id).some(usable);
+function slotState(slot) {
+  const photos = slotPhotos(slot.id);
+  if (slotFlags(slot.id).length || (photos.length && !photos.some(usable))) return 'flag';
+  return photos.length ? 'done' : roofMock(slot) ? 'part' : 'todo';
 }
-
-function photoGrid(rows, editable) {
-  return '<div class="grid">' + rows.map(slot => {
-    const photos = current.photos.filter(photo => photo.slot === slot.id);
-    const bad = photos.filter(photo => photo.quality.length);
-    return '<article class="slot"><div class="row"><h3>' + esc(label(slot.title)) +
-      (slot.required ? ' <span title="' + t('required') + '">*</span>' : '') + '</h3><span class="count">(' + photos.length + '/10)</span></div>' +
-      (photos.length ? '<div class="thumbs">' + photos.map(photo =>
-        '<button class="thumb ' + (photo.quality.length ? 'bad' : '') + '" data-action="photo-detail" data-photo="' + photo.id + '" aria-label="' +
-        esc(label(slot.title) + (photo.quality.length ? ': ' + t('retake') : '')) + '"><img alt="" src="' + media(photo.id + '.jpg') + '">' +
-        (photo.quality.length ? '<span>' + t('retake') + '</span>' : photo.demo ? '<span>Demo</span>' : '') + '</button>').join('') + '</div>'
-        : '<div class="empty-slot">' + t('empty') + '</div>') +
-      (bad.length ? '<p class="notice">' + esc(issuesText([...new Set(bad.flatMap(photo => photo.quality))])) + '</p>' : '') +
-      (editable && photos.length < 10 ? '<div class="actions">' +
-        btn('pick-photo', '◉ ' + t('take'), 'mini', 'data-slot="' + slot.id + '" data-camera="true"') +
-        btn('pick-photo', t('upload'), 'outline mini', 'data-slot="' + slot.id + '"') + '</div>' : '') + '</article>';
-  }).join('') + '</div>';
+const reviewItems = () => fields.filter(field => {
+  const item = current.survey.items[field.id];
+  return item.status || item.manual || (field.required && !item.value);
+});
+const itemOpen = field => !current.survey.items[field.id].value;
+function rooms() {
+  return [...new Set([...current.route.map(room => room.type), ...Object.keys(roomTypes)])].map(type => ({ type,
+    name: current.route.find(room => room.type === type)?.name ?? label(roomTypes[type]), slots: slots.filter(slot => slot.room === type) }));
 }
-
-function roofPanel() {
-  const hasRoof = current.photos.some(photo => photo.slot === 'roof_overview' && !photo.quality.length);
-  if (hasRoof) return '';
-  return '<section class="panel stack"><h3>' + t('roof') + '</h3>' +
-    (current.roofFallback ? '<img alt="" class="roof-preview" src="' + media('roof-mock.svg') + '"><p class="notice">' + t('roofNote') + '</p>'
-      : '<div>' + btn('roof-fallback', t('useMock'), 'outline') + '</div>') + '</section>';
+function steps() {
+  const list = [{ id: 'plan', title: t('plan'), state: current.route.length ? 'done' : 'todo', sub: t('optional') },
+    { id: 'memo', title: t('memo'), state: current.transcript.trim() ? 'done' : 'todo' },
+    ...rooms().map(room => {
+      const states = room.slots.map(slotState);
+      const open = states.filter(state => state === 'flag').length;
+      const taken = states.filter(state => state !== 'todo').length;
+      return { id: 'room:' + room.type, title: room.name, sub: taken + '/' + states.length + ' ' + t('photosWord'), open,
+        state: open ? 'flag' : taken === states.length ? 'done' : taken ? 'part' : 'todo' };
+    })];
+  const open = reviewItems().filter(itemOpen).length;
+  list.push({ id: 'review', title: t('stepReview'), open, state: open ? 'flag' : 'done' });
+  list.push({ id: 'handoff', title: t('handoff'), state: unresolved(list) ? 'todo' : 'done' });
+  return list;
 }
+const unresolved = (list = steps()) => list.reduce((sum, row) => sum + (row.open ?? 0), 0);
 
-function photoGroups() {
-  if (!current.route.length) return [
-    [segmentName('1.1'), slots.filter(slot => slot.segment === '1.1')],
-    [segmentName('2.8'), slots.filter(slot => slot.segment === '2.8')],
-  ];
-  const used = new Set();
-  const groups = [];
-  for (const room of current.route) {
-    if (used.has(room.type)) continue;
-    used.add(room.type);
-    groups.push([room.name, slots.filter(slot => slot.room === room.type)]);
+function go(id, target = {}) {
+  step = id;
+  photoSel = null;
+  if (id.startsWith('room:')) {
+    const rows = rooms().find(room => room.type === id.slice(5)).slots;
+    slotId = target.slot ?? (rows.find(slot => slotState(slot) === 'flag') ?? rows.find(slot => slotState(slot) === 'todo') ?? rows[0]).id;
   }
-  const remainder = slots.filter(slot => !used.has(slot.room));
-  if (remainder.length) groups.push([t('checklist'), remainder]);
-  return groups;
+  if (id === 'review') reviewField = target.field ?? reviewItems().find(itemOpen)?.id ?? null;
+}
+// Opens the visit on the first thing that still needs the installer.
+function focus() {
+  const list = steps();
+  if (!current.photos.length && !current.transcript.trim()) return go(current.route.length ? 'memo' : 'plan');
+  go((list.find(row => row.open) ?? (current.transcript.trim() ? list.at(-1) : list[1])).id);
+}
+function nextTarget() {
+  const list = steps();
+  if (step.startsWith('room:')) {
+    const rows = rooms().find(room => room.type === step.slice(5)).slots;
+    const slot = rows.slice(rows.findIndex(row => row.id === slotId) + 1).find(row => slotState(row) !== 'done');
+    if (slot) return { step, slot: slot.id, title: label(slot.title) };
+  }
+  if (step === 'review') {
+    const rows = reviewItems();
+    const field = rows.slice(rows.findIndex(row => row.id === reviewField) + 1).find(itemOpen) ?? rows.find(row => itemOpen(row) && row.id !== reviewField);
+    if (field) return { step, field: field.id, title: label(field.title) };
+  }
+  const row = list[list.findIndex(item => item.id === step) + 1];
+  return row && { step: row.id, title: row.title };
 }
 
 function conflictBox(field, item) {
@@ -97,62 +115,98 @@ function conflictBox(field, item) {
     t('opt_' + item.resolution.source) + '</span>' + btn('reopen', t('reopen'), 'ghost mini', 'data-field="' + field.id + '"') + '</div>';
   return '<div class="conflict"><strong>⚠ ' + t('conflictTitle') + '</strong>' + item.options.map(option => {
     const suggested = option.value === item.suggested.value;
-    return '<div class="option ' + (suggested ? 'suggested' : '') + '"><div><small>' + t('opt_' + option.source) + (copy['speaker_' + option.speaker] && option.source === 'memo' ? ' (' + t('speaker_' + option.speaker) + ')' : '') +
-      (suggested ? ' · <b>' + t('suggestedTag') + '</b>' : '') + '</small><p><b>' + esc(option.value) + '</b></p><p class="evidence">“' +
+    return '<div class="option ' + (suggested ? 'suggested' : '') + '"><div><small>' + t('opt_' + option.source) +
+      (copy['speaker_' + option.speaker] && option.source === 'memo' ? ' (' + t('speaker_' + option.speaker) + ')' : '') +
+      (suggested ? ' · <b>' + t('suggestedTag') + '</b>' : '') + '</small><p><b>' + esc(option.value) + '</b></p><p class="evidence clamp">“' +
       esc(option.quote) + '”</p>' + (suggested ? '<p class="evidence">' + t('why_' + item.suggested.source) + '</p>' : '') + '</div><div class="actions">' +
       (option.photoId ? btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' + option.photoId + '"') : '') +
       btn('resolve', t('useThis'), suggested ? 'mini' : 'outline mini', 'data-field="' + field.id + '" data-source="' + option.source +
         '" data-value="' + esc(option.value) + '"') + '</div></div>';
-  }).join('') + '<form class="inline-form" data-form="resolve" data-field="' + field.id + '"><input name="value" maxlength="160" required aria-label="' +
-    t('otherValue') + '" placeholder="' + t('otherValue') + '"><button class="action outline mini">' + t('confirm') + '</button></form></div>';
+  }).join('') + valueForm(field) + '</div>';
+}
+const valueForm = field => '<form class="inline-form" data-form="resolve" data-field="' + field.id + '"><input name="value" maxlength="160" required aria-label="' +
+  t('otherValue') + '" placeholder="' + t(current.survey.items[field.id].status ? 'otherValue' : 'enterValue') +
+  '"><button class="action outline mini">' + t('confirm') + '</button></form>';
+
+function fieldLine(field) {
+  const item = current.survey.items[field.id];
+  const quote = item.evidence[0];
+  return '<div class="field-row"><div class="row"><h3>' + esc(label(field.title)) + (field.required ? ' *' : '') + '</h3>' +
+    (item.status === 'conflict' ? btn('step', '⚠ ' + t('resolve'), 'mini warn', 'data-step="review" data-field="' + field.id + '"')
+      : item.confidence !== null ? '<span class="pill" title="' + t('confidence') + '">' + Math.round(item.confidence * 100) + '%</span>'
+      : field.required ? btn('step', t('noValue'), 'mini warn', 'data-step="review" data-field="' + field.id + '"') : '') + '</div>' +
+    '<p class="' + (item.value ? '' : 'muted') + '">' + esc(item.value ?? t(item.status === 'conflict' ? 'conflict' : 'noValue')) + '</p>' +
+    (item.status === 'resolved' ? '<p class="evidence">✓ ' + t('resolvedBy') + ' · ' + t('opt_' + item.resolution.source) + '</p>'
+      : quote && item.status !== 'conflict' ? '<p class="evidence clamp">' + t('source_' + quote.source) + ': “' + esc(quote.quote) + '”' + '</p>' +
+      (item.evidence.some(row => row.photoId) ? '<div>' + btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' +
+        item.evidence.find(row => row.photoId).photoId + '"') + '</div>' : '') : '') + '</div>';
+}
+const chip = (action, id, state, title, active) => '<button type="button" class="chip ' + state + (active ? ' active' : '') + '" data-action="' + action +
+  '" data-id="' + id + '" aria-current="' + (active ? 'true' : 'false') + '"><span class="tick">' + icons[state] + '</span>' + esc(title) + '</button>';
+
+function roomView(type) {
+  const room = rooms().find(row => row.type === type);
+  const slot = room.slots.find(row => row.id === slotId) ?? room.slots[0];
+  const photos = slotPhotos(slot.id);
+  const photo = photos.find(row => row.id === photoSel) ?? photos.at(-1);
+  const flags = slotFlags(slot.id).filter(flag => flag.code !== 'photo_content_mismatch');
+  return '<div class="chips">' + room.slots.map(row => chip('slot', row.id, slotState(row), label(row.title) + (row.required ? ' *' : ''), row === slot)).join('') +
+    '</div><div class="split"><div class="pane">' +
+    (photo ? '<button type="button" class="shot ' + (usable(photo) ? '' : 'bad') + '" data-action="photo-detail" data-photo="' + photo.id + '" aria-label="' +
+      t('detail') + '"><img alt="' + esc(label(slot.title)) + '" src="' + media(photo.id + '.jpg') + '"></button>' +
+      (photos.length > 1 ? '<div class="thumbs">' + photos.map(row => '<button type="button" class="thumb ' + (usable(row) ? '' : 'bad') +
+        (row === photo ? ' active' : '') + '" data-action="select-photo" data-photo="' + row.id + '"><img alt="" src="' + media(row.id + '.jpg') + '"></button>').join('') + '</div>' : '')
+      : roofMock(slot) ? '<div class="shot"><img alt="" src="' + media('roof-mock.svg') + '"></div>'
+      : '<div class="drop"><strong>' + esc(label(slot.title)) + '</strong><span>' + t('empty') + '</span></div>') +
+    '<div class="actions">' + (photos.length < 10 ? btn('pick-photo', '◉ ' + t(photo ? 'another' : 'take'), '', 'data-slot="' + slot.id + '" data-camera="true"') +
+      btn('pick-photo', t('upload'), 'outline', 'data-slot="' + slot.id + '"') : '') +
+    (photo ? btn('photo-detail', t('detail'), 'ghost', 'data-photo="' + photo.id + '"') : '') +
+    (slot.id === 'roof_overview' && !photos.some(usable) && !current.roofFallback ? btn('roof-fallback', t('roof') + ' ' + t('useMock'), 'outline') : '') +
+    '</div></div><aside class="pane evidence-pane"><h3>' + t('evidenceTitle') + '</h3>' +
+    (photo ? (photo.quality.length ? '<p class="notice">⚠ ' + t('retake') + ' · ' + esc(issuesText(photo.quality)) + '</p>' : '<p class="inline-info">✓ ' + t('qualityOk') + '</p>') +
+      (photo.vision?.matchesSlot === false ? '<p class="notice">⚠ ' + t('photo_content_mismatch') + '</p>' : '') +
+      (photo.vision?.summary ? '<p class="evidence"><b>' + t('source_photo_vision') + ':</b> ' + esc(photo.vision.summary) + '</p>' : '') +
+      (photo.observation ? '<p class="evidence"><b>' + t('source_photo_observation') + ':</b> ' + esc(photo.observation) + '</p>' : '') +
+      (photo.demo ? '<p class="evidence">' + t('illustration') + '</p>' : '') : '') +
+    (roofMock(slot) ? '<p class="notice">' + t('roofNote') + '</p>' : '') +
+    flags.map(flag => '<p class="notice">⚠ ' + t(flag.code) + '</p>').join('') +
+    (!photo && !flags.length && !roofMock(slot) ? '<p class="muted">' + t('noEvidence') + '</p>' : '') +
+    fields.filter(field => field.slot === slot.id).map(fieldLine).join('') + '</aside></div>';
 }
 
-function fieldRows(rows) {
-  return rows.map(field => {
-    const item = current.survey.items[field.id];
-    return '<div class="field-row"><div class="row"><h3>' + esc(label(field.title)) + (field.required ? ' *' : '') + '</h3>' +
-      (item.confidence !== null ? '<span class="pill" title="' + t('confidence') + '">' + Math.round(item.confidence * 100) + '%</span>' : '') + '</div>' +
-      '<p>' + esc(item.value ?? t(item.status === 'conflict' ? 'conflict' : 'noValue')) + '</p>' +
-      (item.status ? conflictBox(field, item) : '') +
-      (item.status === 'conflict' ? '' : item.evidence.map(evidence => '<p class="evidence">' + t('source_' + evidence.source) + ': “' + esc(evidence.quote) + '”' +
-        (evidence.photoId ? ' ' + btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' + evidence.photoId + '"') : '') + '</p>').join('')) + '</div>';
-  }).join('');
-}
-
-function flagList() {
-  return current.survey.flags.length ? '<ul class="flags">' + current.survey.flags.map(flag => {
-    const row = fields.find(field => field.id === flag.fieldId) ?? slots.find(slot => slot.id === flag.slotId);
-    return '<li class="' + (flag.code === 'conflict' ? 'hot' : '') + '">' + t(flag.code) + (row ? ' · ' + esc(label(row.title)) : '') +
-      (flag.code === 'conflict' ? ' ' + btn('goto-field', t('review'), 'ghost mini', 'data-segment="' + row.segment + '"') : '') + '</li>';
-  }).join('') + '</ul>' : '<p class="inline-info">' + t('allReady') + '</p>';
-}
-
-function captureView() {
-  return '<div class="layout"><div class="stack"><section class="panel"><div class="title-row"><div><h2>' + t('checklist') +
-    '</h2><p class="muted">' + t('checklistSub') + '</p></div></div>' +
-    (current.route.length ? '<span class="pill">' + t('routeOrder') + '</span>' : '') +
-    photoGroups().map(([title, rows], i) => rows.length ? '<div class="group"><h3 class="group-title"><span>' + String(i + 1).padStart(2, '0') +
-      '</span>' + esc(title) + '</h3>' + photoGrid(rows, true) + '</div>' : '').join('') + '</section>' +
-    roofPanel() + '</div><aside class="stack overview-aside"><section class="panel stack"><h3>' + t('memo') + '</h3><p class="muted">' +
-    t('memoSub') + '</p><label class="consent"><span><input type="checkbox" id="consent" ' + (consent ? 'checked' : '') + '> ' + t('consent') +
-    '</span></label><div class="actions">' +
-    btn('record', recorder ? t('stop') : '● ' + t('record'), recorder ? 'dark' : '', consent || recorder ? '' : 'disabled') +
+function memoView() {
+  const heard = fields.filter(field => current.survey.items[field.id].evidence.some(row => row.source === 'transcript'));
+  return '<div class="split"><div class="pane"><label class="consent"><span><input type="checkbox" id="consent" ' + (consent ? 'checked' : '') + '> ' +
+    t('consent') + '</span></label><div class="actions">' +
+    btn('record', recorder ? '■ ' + t('stop') : '● ' + t('record'), recorder ? 'dark' : '', consent || recorder ? '' : 'disabled') +
     btn('pick-audio', t('audioUpload'), 'outline', consent ? '' : 'disabled') + '</div>' +
     (current.audio ? '<audio controls src="' + media('memo.audio?v=' + (current.audio.updatedAt ?? '1')) + '"></audio>' : '') +
     (current.audio?.status === 'manual_required' ? '<p class="notice">' + t(current.audio.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback') + '</p>' : '') +
-    '<form data-form="notes"><label>' + t('notes') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
-    '</textarea></label><button class="action outline">' + t('save') + '</button></form></section><section class="panel"><h3>' +
-    t('extracted') + '</h3>' + flagList() + '<div class="actions">' + btn('view', t('review'), 'dark full', 'data-view="handoff"') +
-    '</div></section>' + (isSample(current.id) && evaluation ? '<section class="panel stack"><h3>' + t('benchmark') + '</h3><p>' +
-      evaluation.fields.correct + '/' + evaluation.fields.total + ' · ' + t('benchmarkFields') + '<br>' +
-      evaluation.photos.correct + '/' + evaluation.photos.total + ' · ' + t('benchmarkPhotos') + '</p><p class="muted">' +
-      t('benchmarkScope') + '</p></section>' : '') + '</aside></div>';
+    '<form class="grow" data-form="notes"><label class="grow">' + t('notes') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
+    '</textarea></label><div>' + '<button class="action outline">' + t('save') + '</button></div></form></div><aside class="pane evidence-pane"><h3>' +
+    t('heard') + '</h3>' + (heard.length ? heard.map(fieldLine).join('') : '<p class="muted">' + t('noEvidence') + '</p>') + '</aside></div>';
+}
+
+function reviewView() {
+  const rows = reviewItems();
+  if (!rows.length) return '<div class="center"><span class="big">✓</span><h3>' + t('allClear') + '</h3></div>';
+  const field = rows.find(row => row.id === reviewField) ?? rows.find(itemOpen) ?? rows[0];
+  const item = current.survey.items[field.id];
+  const slot = slots.find(row => row.id === field.slot);
+  reviewField = field.id;
+  return '<div class="chips">' + rows.map(row => chip('review-item', row.id, itemOpen(row) ? 'flag' : 'done', label(row.title), row === field)).join('') +
+    '</div><div class="pane review"><div class="row"><h3>' + esc(label(field.title)) + (field.required ? ' *' : '') + '</h3><span class="pill ' +
+    (item.value ? '' : 'warn') + '">' + esc(item.value ?? t(item.status === 'conflict' ? 'conflict' : 'required_field_missing')) + '</span></div>' +
+    (item.status ? conflictBox(field, item)
+      : item.manual ? '<div class="conflict done"><span class="pill">✓ ' + t('opt_manual') + '</span>' + btn('reopen', t('reopen'), 'ghost mini', 'data-field="' + field.id + '"') + '</div>'
+      : '<div class="conflict"><strong>⚠ ' + t('missingHelp') + '</strong><div class="actions">' +
+        (slot ? btn('step', '◉ ' + t('toPhoto') + ': ' + label(slot.title), 'mini', 'data-step="room:' + slot.room + '" data-slot="' + slot.id + '"') : '') +
+        btn('step', t('toMemo'), 'outline mini', 'data-step="memo"') + '</div>' + valueForm(field) + '</div>') + '</div>';
 }
 
 function planView() {
-  return '<div class="layout"><section class="panel stack"><div class="title-row"><div><h2>' + t('planTitle') + '</h2><p class="muted">' +
-    t('planSub') + '</p></div></div><div>' + btn('pick-plan', current.plan ? t('replacePlan') : t('addPlan'), 'outline') + '</div>' +
-    (current.plan ? '<p class="inline-info">' + t('planHelp') + '</p><div class="map"><button type="button" data-action="map-pin" aria-label="' +
+  return '<div class="split"><div class="pane"><p class="muted">' + t('planSub') + '</p>' +
+    (current.plan ? '<div class="map"><button type="button" data-action="map-pin" aria-label="' +
       t('planPreview') + '"><img alt="' + t('planPreview') + '" src="' + media('blueprint.jpg?v=' + Date.parse(current.plan.uploadedAt)) + '"></button>' +
       '<svg class="pins" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
       current.route.map((room, i) => '<circle cx="' + (room.x * 100) + '" cy="' + (room.y * 100) + '" r="2.2" vector-effect="non-scaling-stroke"/>' +
@@ -161,40 +215,39 @@ function planView() {
       t('type') + '<select name="type">' + Object.entries(roomTypes).map(([id, names]) => '<option value="' + id + '">' + label(names) + '</option>').join('') +
       '</select></label><label>' + t('level') + '<input name="floor" type="number" min="-12" max="12" value="0" required></label><label>' +
       t('left') + '<input name="x" type="number" min="0" max="100" value="50" required></label><label>' + t('down') +
-      '<input name="y" type="number" min="0" max="100" value="50" required></label><div class="actions"><button class="action">' +
-      t('addRoom') + '</button></div></form>' : '') + '</section><aside class="panel"><h3>' + t('routeOrder') + '</h3>' +
+      '<input name="y" type="number" min="0" max="100" value="50" required></label><button class="action">' + t('addRoom') + '</button></form>'
+      : '<div class="drop"><strong>' + t('planTitle') + '</strong><span>' + t('optional') + '</span></div>') +
+    '<div class="actions">' + btn('pick-plan', current.plan ? t('replacePlan') : t('addPlan'), current.plan ? 'outline' : '') + '</div></div>' +
+    '<aside class="pane evidence-pane"><h3>' + t('routeOrder') + '</h3>' +
     (current.route.length ? '<ol class="route">' + current.route.map((room, i) => {
       const idx = current.rooms.findIndex(item => item.name === room.name && item.type === room.type && item.x === room.x && item.y === room.y && item.floor === room.floor);
       return '<li><span class="pin-label">' + (i + 1) + '</span><div><strong>' + esc(room.name) + '</strong><br><small>' +
         label(roomTypes[room.type]) + ' · ' + t('level') + ' ' + room.floor + '</small></div>' +
         btn('remove-room', t('remove'), 'ghost mini', 'data-index="' + idx + '"') + '</li>';
-    }).join('') + '</ol>' : '<p class="muted">' + t('align') + '</p>') + '</aside></div>';
+    }).join('') + '</ol>' : '<p class="muted">' + t(current.plan ? 'planHelp' : 'align') + '</p>') + '</aside></div>';
 }
 
 function handoffView() {
-  const i = segments.findIndex(row => row[0] === segment);
-  const photoRows = slots.filter(slot => slot.segment === segment);
-  return '<div class="stack"><section class="panel"><div class="title-row"><div><p class="eyebrow">' + t('internalMap') +
-    '</p><h2>' + t('handoffTitle') + '</h2><p class="muted">' + t('handoffNote') + '</p></div></div><div class="actions"><a class="action" href="' +
+  const open = unresolved();
+  return '<div class="row wrap"><span class="pill ' + (open ? 'warn' : '') + '">' + (open ? open + ' · ' + t('openBeforeExport') : '✓ ' + t('readyExport')) +
+    '</span>' + (isSample(current.id) && evaluation ? '<span class="pill" title="' + t('benchmarkScope') + '">' + t('benchmark') + ' · ' +
+      evaluation.fields.correct + '/' + evaluation.fields.total + '</span>' : '') + '<div class="actions"><a class="action" href="' +
     base() + '/export?format=zip">' + t('export') + '</a><a class="action outline" href="' + base() + '/export">' + t('json') +
-    '</a></div></section><div class="handoff-layout"><nav class="panel section-nav" aria-label="' + t('handoff') + '">' +
-    segments.map(([id, ...names]) => '<button class="segment ' + (id === segment ? 'active' : '') + '" data-action="segment" data-segment="' + id +
-      '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span>' + esc(label(names)) +
-      (fields.some(field => field.segment === id && current.survey.items[field.id].status === 'conflict') ? ' <span class="dot" aria-label="' + t('conflict') + '">!</span>' : '') +
-      '</button>').join('') +
-    '</nav><section class="panel"><div class="title-row"><div><p class="eyebrow">' + segment + '</p><h2>' + esc(segmentName(segment)) +
-    '</h2></div></div>' + fieldRows(fields.filter(field => field.segment === segment)) +
-    (photoRows.length ? '<div class="group">' + photoGrid(photoRows, false) + '</div>' : '') +
-    (segment === '1.1' && current.roofFallback && !current.photos.some(photo => photo.slot === 'roof_overview' && !photo.quality.length) ?
-      '<p class="notice foot">' + t('roofNote') + '</p>' : '') + '<div class="row foot"><span class="pill ' + (missing() ? 'warn' : '') +
-    '">' + (missing() ? missing() + ' · ' + t('missing') : t('allReady')) + '</span>' +
-    (conflicts() ? '<span class="pill warn">' + conflicts() + ' · ' + t('conflictOpen') + '</span>' : '') +
-    (i < segments.length - 1 ? btn('segment', t('next') + ' →', 'dark', 'data-segment="' + segments[i + 1][0] + '"') : '') +
-    '</div></section></div></div>';
+    '</a></div></div><p class="muted">' + t('handoffNote') + '</p><div class="split handoff"><nav class="pane section-nav" aria-label="' + t('handoff') + '">' +
+    segments.map(([id, ...names]) => {
+      const rows = fields.filter(field => field.segment === id);
+      const bad = rows.filter(field => current.survey.items[field.id].status === 'conflict' || (field.required && !current.survey.items[field.id].value)).length;
+      return '<button type="button" class="segment ' + (id === segment ? 'active' : '') + '" data-action="segment" data-segment="' + id +
+        '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span>' + esc(label(names)) +
+        (bad ? ' <span class="dot">' + bad + '</span>' : '') + '</button>';
+    }).join('') + '</nav><div class="pane evidence-pane">' +
+    (fields.filter(field => field.segment === segment).map(fieldLine).join('') || '') +
+    '<div class="chips">' + slots.filter(slot => slot.segment === segment).map(slot => '<button type="button" class="chip ' + slotState(slot) +
+      '" data-action="step" data-step="room:' + slot.room + '" data-slot="' + slot.id + '"><span class="tick">' + icons[slotState(slot)] + '</span>' +
+      esc(label(slot.title)) + ' · ' + slotPhotos(slot.id).length + '</button>').join('') + '</div></div></div>';
 }
 
 function render() {
-  const previousSegmentScroll = app.querySelector('.section-nav')?.scrollLeft ?? 0;
   document.documentElement.lang = lang;
   const options = visits.map(row => '<option value="' + row.id + '" ' + (current?.id === row.id && !fresh ? 'selected' : '') + '>' +
     esc(row.id === 'demo' ? t('demo') : visitName(row)) + '</option>').join('');
@@ -204,39 +257,36 @@ function render() {
     btn('new', t('new'), 'dark mini') + '<button class="action outline mini" type="button" data-action="lang" lang="' +
     (lang === 'en' ? 'de' : 'en') + '">' + (lang === 'en' ? 'DE' : 'EN') + '</button></div></div>';
   if (!current || fresh) {
-    app.innerHTML = '<div class="shell stack"><section class="hero"><div><p class="eyebrow">Reonic · ' + t('product') +
-      '</p><h1>' + t('intro') + '</h1><p>' + t('description') + '</p></div></section><section class="panel"><form data-form="new">' +
+    app.innerHTML = '<div class="center"><section class="panel start"><p class="eyebrow">Reonic · ' + t('product') + '</p><h2>' + t('intro') +
+      '</h2><p class="muted">' + t('description') + '</p><form data-form="new">' +
       '<label>' + t('address') + '<input name="address" maxlength="160" required autofocus autocomplete="street-address"></label>' +
       '<div class="actions"><button class="action">' + t('create') + '</button>' + btn('demo', t('demo'), 'outline') + '</div></form></section></div>';
   } else {
-    const total = fields.filter(row => row.required).length + slots.filter(row => row.required).length;
-    app.innerHTML = '<div class="shell"><section class="hero"><div><p class="eyebrow">Reonic / ' +
-      (current.id === 'demo' ? t('demo') : t('visit')) + '</p><h1>' + esc(visitName(current)) + '</h1><p>' +
-      (current.id === 'demo' ? t('demoInfo') : isSample(current.id) ? t('sampleInfo') : t('description')) + '</p></div><div class="hero-stat"><strong>' + (total - missing()) +
-      '/' + total + '</strong><br><small>' + t('ready') + '</small></div></section><nav class="tabs" aria-label="' + t('visit') + '">' +
-      tabs.map(tab => '<button class="tab ' + (view === tab ? 'active' : '') + '" data-action="view" data-view="' + tab +
-        '" aria-current="' + (view === tab ? 'page' : 'false') + '">' + t(tab) + '</button>').join('') + '</nav>' +
-      (view === 'capture' ? captureView() : view === 'plan' ? planView() : handoffView()) + '</div>';
-  }
-  const segmentNav = app.querySelector('.section-nav');
-  const activeSegment = segmentNav?.querySelector('[aria-current="step"]');
-  if (activeSegment && segmentNav.scrollWidth > segmentNav.clientWidth) {
-    segmentNav.scrollLeft = previousSegmentScroll;
-    const active = activeSegment.getBoundingClientRect();
-    const left = segmentNav.getBoundingClientRect().left + segmentNav.clientLeft;
-    const right = left + segmentNav.clientWidth;
-    if (active.left < left) segmentNav.scrollLeft += Math.floor(active.left - left);
-    else if (active.right > right) segmentNav.scrollLeft += Math.ceil(active.right - right);
+    const list = steps();
+    const index = Math.max(0, list.findIndex(row => row.id === step));
+    const open = unresolved(list);
+    const next = nextTarget();
+    app.innerHTML = '<div class="work"><nav class="panel steps" aria-label="' + t('steps') + '"><div class="steps-head"><strong>' + esc(visitName(current)) +
+      '</strong><span class="pill ' + (open ? 'warn' : '') + '">' + (open ? '⚠ ' + open + ' ' + t('unresolved') : '✓ ' + t('allClear')) + '</span></div>' +
+      list.map(row => '<button type="button" class="step ' + row.state + (row.id === step ? ' active' : '') + '" data-action="step" data-step="' + row.id +
+        '" aria-current="' + (row.id === step ? 'step' : 'false') + '"><span class="tick">' + icons[row.state] + '</span><span class="step-title">' +
+        esc(row.title) + (row.sub ? '<small>' + row.sub + '</small>' : '') + '</span>' + (row.open ? '<span class="dot">' + row.open + '</span>' : '') +
+        '</button>').join('') + '</nav><section class="panel stage"><header class="stage-head"><div><p class="eyebrow">' + t('stepWord') + ' ' + (index + 1) +
+      '/' + list.length + '</p><h2>' + esc(list[index].title) + '</h2></div>' +
+      (next ? btn('next', t('nextStep') + ': ' + next.title + ' →', 'dark next') : '') + '</header>' +
+      (step === 'plan' ? planView() : step === 'memo' ? memoView() : step === 'review' ? reviewView() : step === 'handoff' ? handoffView()
+        : roomView(step.slice(5))) + '</section></div>';
+    for (const node of app.querySelectorAll('.step.active,.chip.active,.segment.active')) node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   app.setAttribute('aria-busy', String(pending));
 }
 
 async function load(id) {
   current = await api(base(id));
-  view = 'capture';
   segment = '1.1';
   fresh = false;
   consent = false;
+  focus();
   localStorage.setItem('visit', current.id);
 }
 
@@ -310,10 +360,10 @@ function showPhoto(id) {
     esc(label(slot.title)) + '" src="' + media(photo.id + '.jpg') + '">' +
     (photo.quality.length ? '<p class="notice">' + esc(issuesText(photo.quality)) + '</p>' : '') +
     (photo.demo ? '<p class="inline-info">' + t('illustration') + '</p>' : '') +
-    (view === 'capture' ? '<form data-form="observation" data-photo="' + id + '"><label>' + t('photoObservation') +
+    ('<form data-form="observation" data-photo="' + id + '"><label>' + t('photoObservation') +
       '<textarea name="text" maxlength="350" placeholder="' + esc(t('photoHelp')) + '">' + esc(photo.observation) +
       '</textarea></label><div class="actions"><button class="action">' + t('save') + '</button>' +
-      btn('delete-photo', t('remove'), 'outline', 'data-photo="' + id + '"') + '</div></form>' : ''));
+      btn('delete-photo', t('remove'), 'outline', 'data-photo="' + id + '"') + '</div></form>'));
 }
 
 async function work(fn) {
@@ -329,6 +379,7 @@ function uploadPhoto(file, slot) {
   return work(async () => {
     current = await api(base() + '/photos/' + slot, { method: 'POST', bytes: file });
     const added = current.photos.at(-1);
+    photoSel = added.id;
     message(added.quality.length ? t('retake') + ' · ' + issuesText(added.quality) : t('scanned'));
   });
 }
@@ -398,9 +449,12 @@ document.addEventListener('click', event => {
   if (pending) return;
   if (action === 'demo' && !recorder) return work(() => load(visits.some(row => row.id === 'home-1') ? 'home-1' : 'demo'));
   if (action === 'new' && !recorder) { fresh = true; render(); }
-  if (action === 'view' && !recorder) { view = control.dataset.view; render(); }
+  if (action === 'step' && !recorder) { go(control.dataset.step, control.dataset); render(); }
+  if (action === 'next' && !recorder) { const next = nextTarget(); go(next.step, next); render(); }
+  if (action === 'slot') { slotId = control.dataset.id; photoSel = null; render(); }
+  if (action === 'review-item') { reviewField = control.dataset.id; render(); }
+  if (action === 'select-photo') { photoSel = photo; render(); }
   if (action === 'segment') { segment = control.dataset.segment; render(); }
-  if (action === 'goto-field') { view = 'handoff'; segment = control.dataset.segment; render(); }
   if (action === 'resolve') work(async () => {
     current = await api(base() + '/resolutions/' + control.dataset.field, { method: 'PUT',
       json: { value: control.dataset.value, source: control.dataset.source } });
@@ -457,9 +511,9 @@ document.addEventListener('submit', event => {
     current = await api('/api/visits', { method: 'POST', json: { address: data.address, lang } });
     visits.unshift(current);
     fresh = false;
-    view = 'capture';
     segment = '1.1';
     consent = false;
+    focus();
     localStorage.setItem('visit', current.id);
   });
   if (form.dataset.form === 'resolve') work(async () => {

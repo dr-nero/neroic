@@ -209,10 +209,10 @@ app.put('/api/visits/:id/resolutions/:fieldId', async (req, res) => {
   const value = clean(req.body?.value);
   const source = ['memo', 'photo', 'manual'].includes(req.body?.source) ? req.body.source : 'manual';
   const item = (await present(await getVisit(req.params.id))).survey.items[req.params.fieldId];
-  if (!item?.conflictKey) fail(409, 'no_conflict');
+  if (!item || (!item.conflictKey && item.value)) fail(409, 'no_conflict');
   if (!value) fail(400, 'value_required');
   const result = await update(req.params.id, visit => {
-    (visit.resolutions ??= {})[req.params.fieldId] = { value, source, key: item.conflictKey, at: new Date().toISOString() };
+    (visit.resolutions ??= {})[req.params.fieldId] = { value, source, key: item.conflictKey ?? 'manual', at: new Date().toISOString() };
   });
   res.json(await present(result));
 });
