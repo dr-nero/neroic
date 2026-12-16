@@ -1,17 +1,10 @@
 {
-  "name": "reonic-site-copilot",
-  "version": "0.1.0",
+  "name": "site-survey-extractor",
   "private": true,
-  "type": "module",
-  "engines": { "node": ">=22" },
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test",
-    "eval": "node evaluate.js"
-  },
-  "dependencies": {
-    "express": "^5.1.0",
-    "fflate": "^0.8.2",
-    "sharp": "^0.34.5"
+    "dev": "pnpm -r --parallel dev",
+    "test": "pnpm -r test",
+    "build": "pnpm --filter web build"
   }
 }
