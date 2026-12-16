@@ -79,3 +79,8 @@ html,body{height:100%}body{height:100dvh;overflow:hidden;display:flex;flex-direc
 .topbar{flex-wrap:nowrap}.logo{min-width:0}.here{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mark{flex:none}}
 .rec{flex:none;white-space:nowrap;flex-wrap:nowrap}.steps .tools{flex-wrap:wrap}.steps .tools select{flex:1 1 100%}
+.live{display:flex;gap:8px;align-items:baseline;padding:5px 14px;background:#253b32;color:#f7faea;font-size:.86rem}
+.live b{color:#ffb39a;flex:none}.live span{flex:1;min-width:0;display:flex;justify-content:flex-end;white-space:nowrap;overflow:hidden}
+.shot video{width:100%;height:100%;object-fit:contain;background:#111}
+.guide{flex:none;border-radius:999px;min-width:34px}.guide.off{background:#f7e5d4;border-color:#e4c4a8;color:#813d20}
+.top-actions{flex-wrap:nowrap;flex:none}.guide{font-size:.7rem;letter-spacing:-.1em}

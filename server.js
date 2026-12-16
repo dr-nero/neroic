@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, rename, writeFile, rm } from 'node:fs/promise
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import WebSocket, { WebSocketServer } from 'ws';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { fields, rankRooms, roomTypes, segments, slots } from './survey.js';
@@ -331,8 +332,92 @@ export async function initialize() {
   await writeVisit(demo);
 }
 
+function pcmWav(pcm, rate = 24_000) {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}
+
+// Browser sends 24 kHz mono PCM16 frames; words stream back while the installer is still talking.
+export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
+  connect = () => new WebSocket('wss://api.gradium.ai/api/speech/asr', { headers: { 'x-api-key': key } }) } = {}) {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
+  server.on('upgrade', async (req, socket, head) => {
+    const url = new URL(req.url, 'http://localhost');
+    const id = url.pathname.match(/^\/api\/visits\/([^/]+)\/live$/)?.[1];
+    try { await getVisit(id); }
+    catch { socket.destroy(); return; }
+    sockets.handleUpgrade(req, socket, head, client => {
+      const lang = language(url.searchParams.get('lang'));
+      const chunks = [], words = [], waiting = [];
+      let bytes = 0, stopping = false, finished = false, timer;
+      const upstream = key ? connect() : null;
+      const forward = message => {
+        if (upstream?.readyState === 1) upstream.send(JSON.stringify(message));
+        else if (upstream?.readyState === 0) waiting.push(message);
+      };
+      const tell = message => { if (client.readyState === 1) client.send(JSON.stringify(message)); };
+      const finish = async () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (upstream && upstream.readyState < 2) upstream.close();
+        try {
+          if (!bytes) return tell({ type: 'done', status: 'empty' });
+          const wav = pcmWav(Buffer.concat(chunks));
+          const result = words.length ? { text: words.join(' '), source: 'gradium' } : await transcribe(wav, lang, { key, decode: () => wav });
+          console.log('live memo:', result.source, 'streamed_words=' + words.length, 'pcm_bytes=' + bytes);
+          await update(id, async draft => {
+            await writeFile(path.join(folder(draft.id), 'memo.audio'), wav);
+            draft.audio = { type: 'audio/wav', status: result.source, reason: result.reason ?? null, updatedAt: Date.now() };
+            if (result.text) {
+              draft.transcript = [draft.transcript.trim(), result.text].filter(Boolean).join('\n').slice(0, 12_000);
+              draft.transcriptSource = 'gradium';
+            }
+          });
+          tell({ type: 'done', status: result.source, reason: result.reason ?? null });
+        } catch (error) {
+          console.error('live memo failed:', error.message);
+          tell({ type: 'done', status: 'failed' });
+        } finally { client.close(); }
+      };
+      const stop = () => {
+        if (stopping) return;
+        stopping = true;
+        if (upstream?.readyState === 1 && bytes) {
+          forward({ type: 'end_of_stream' });
+          timer = setTimeout(finish, 8000);
+        } else finish();
+      };
+      upstream?.on('open', () => {
+        upstream.send(JSON.stringify({ type: 'setup', model_name: 'default', input_format: 'pcm', json_config: JSON.stringify({ language: lang }) }));
+        for (const message of waiting.splice(0)) upstream.send(JSON.stringify(message));
+      });
+      upstream?.on('message', raw => {
+        let message;
+        try { message = JSON.parse(raw); } catch { return; }
+        if (message.type === 'text' && message.text) { words.push(message.text); tell({ type: 'text', text: message.text }); }
+        if (message.type === 'end_of_stream') finish();
+      });
+      upstream?.on('error', error => console.error('live upstream:', error.message));
+      upstream?.on('close', () => { if (stopping) finish(); });
+      client.on('message', (payload, binary) => {
+        if (!binary) return String(payload) === 'stop' && stop();
+        if (stopping || bytes + payload.length > 24_000 * 2 * 180) return;
+        chunks.push(payload);
+        bytes += payload.length;
+        forward({ type: 'audio', audio: payload.toString('base64') });
+      });
+      client.on('close', stop);
+      client.on('error', stop);
+    });
+  });
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await initialize();
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => console.log('Reonic Site Copilot ready on port ' + port));
+  attachLive(app.listen(port, '0.0.0.0', () => console.log('Reonic Site Copilot ready on port ' + port)));
 }

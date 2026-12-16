@@ -208,3 +208,39 @@ test('homeowner memo that contradicts a photo is flagged, photo is suggested, an
   claims.heating_type[0].value = 'heat pump';
   assert.equal(assemble({ ...visit, resolutions }, claims, 'test').items.heating_type.status, 'conflict');
 });
+
+test('live memo streams words to the browser while recording and appends them to the transcript', async () => {
+  const { attachLive } = await import('./server.js');
+  const { default: WebSocket } = await import('ws');
+  const { EventEmitter } = await import('node:events');
+  const upstream = Object.assign(new EventEmitter(), { readyState: 1, close() { this.readyState = 3; }, send(raw) {
+    const { type } = JSON.parse(raw);
+    if (type === 'audio') this.emit('message', JSON.stringify({ type: 'text', text: 'sixty amps' }));
+    if (type === 'end_of_stream') this.emit('message', JSON.stringify({ type: 'end_of_stream' }));
+  } });
+  attachLive(server, { key: 'test', connect: () => upstream });
+  const visit = await (await request('/api/visits', 'POST', { address: 'Live Lane 1', lang: 'en' })).json();
+  const socket = new WebSocket(origin.replace('http', 'ws') + '/api/visits/' + visit.id + '/live?lang=en');
+  const seen = [];
+  await new Promise((resolve, reject) => {
+    socket.on('open', () => { socket.send(Buffer.alloc(4800)); socket.send('stop'); });
+    socket.on('message', raw => seen.push(JSON.parse(raw).type));
+    socket.on('close', resolve);
+    socket.on('error', reject);
+  });
+  assert.deepEqual(seen, ['text', 'done']);
+  const saved = await (await request('/api/visits/' + visit.id)).json();
+  assert.equal(saved.transcript, 'sixty amps');
+  assert.equal(saved.audio.status, 'gradium');
+});
+
+test('spoken photo intent maps to the matching photo step in English and German', async () => {
+  const { spokenSlot } = await import('./public/guide.js');
+  assert.equal(spokenSlot("okay let's take a photo of the roof"), 'roof_overview');
+  assert.equal(spokenSlot('now the main fuse'), 'main_fuse');
+  assert.equal(spokenSlot('next a picture of the heat pump location'), 'heat_pump_location');
+  assert.equal(spokenSlot('Jetzt mache ich ein Foto vom Zählerschrank'), 'electric_meter_equipment');
+  assert.equal(spokenSlot('Als nächstes der Dachboden'), 'loft_access');
+  assert.equal(spokenSlot('the roof is covered with slate'), null);
+  assert.equal(spokenSlot("let's take a photo of the roof and the fuse", ' and the fuse'), 'main_fuse');
+});

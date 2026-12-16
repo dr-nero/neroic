@@ -2,13 +2,14 @@ import { fields, roomTypes, segments, slots } from '/survey.js';
 import { measurePixels, photoIssues } from '/quality.js';
 import { audioAccept, detectAudioType } from '/audio.js';
 import { copy } from './copy.js';
+import { spokenSlot } from './guide.js';
 
 const app = document.querySelector('#app');
 const top = document.querySelector('#top');
 const notice = document.querySelector('#notice');
 let lang = localStorage.getItem('lang') === 'de' ? 'de' : 'en';
 let current, visits = [], evaluation, step = 'memo', slotId, photoSel, reviewField, segment = '1.1', fresh = false, drawer = false, expanded;
-let stream, recorder, audioChunks = [], recordingVisit, recordingTimer, consent = false;
+let stream, recorder, liveText = '', liveMark = 0, followTimer, guide = true, camera, recordingTimer, consent = false;
 let pending = false, toastTimer;
 const t = key => copy[key]?.[lang === 'de' ? 1 : 0] ?? copy.unavailable[lang === 'de' ? 1 : 0];
 const label = pair => pair[lang === 'de' ? 1 : 0];
@@ -82,6 +83,7 @@ const unresolved = (list = steps()) => list.reduce((sum, row) => sum + (row.open
 function go(id, target = {}) {
   step = expanded = id;
   photoSel = null;
+  closeCamera();
   if (target.segment) segment = target.segment;
   if (id.startsWith('room:')) {
     const rows = rooms().find(room => room.type === id.slice(5)).slots;
@@ -109,6 +111,44 @@ function nextTarget() {
   }
   const row = list[list.findIndex(item => item.id === step) + 1];
   return row && { step: row.id, title: row.title };
+}
+
+function closeCamera() {
+  camera?.stream.getTracks().forEach(track => track.stop());
+  camera = null;
+}
+async function openCamera(slot) {
+  closeCamera();
+  try {
+    camera = { slot, stream: await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } }) };
+  } catch { message(t('noCamera')); }
+  render();
+}
+function shutter() {
+  const video = document.querySelector('#viewfinder');
+  if (!video?.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const { slot } = camera;
+  closeCamera();
+  canvas.toBlob(blob => previewPhoto(new File([blob], 'camera.jpg', { type: 'image/jpeg' }), slot), 'image/jpeg', 0.92);
+}
+// Guided mode: jump to the photo step the installer is talking about and open the camera.
+function follow() {
+  followTimer = null;
+  if (!guide || !recorder || pending) return;
+  const id = spokenSlot(liveText.split(/\s+/).slice(-25).join(' '), liveText.slice(liveMark));
+  if (!id) return;
+  liveMark = liveText.length;
+  const slot = slots.find(row => row.id === id);
+  if (step !== 'room:' + slot.room || slotId !== id || !camera) {
+    go('room:' + slot.room, { slot: id });
+    drawer = false;
+    message(t('guided') + ' ' + label(slot.title));
+    openCamera(id);
+  }
 }
 
 function conflictBox(field, item) {
@@ -153,6 +193,9 @@ function roomView(type) {
   const flags = slotFlags(slot.id).filter(flag => flag.code !== 'photo_content_mismatch');
   return '<div class="chips">' + room.slots.map(row => chip('slot', row.id, slotState(row), label(row.title) + (row.required ? ' *' : ''), row === slot)).join('') +
     '</div><div class="split"><div class="pane">' +
+    (camera?.slot === slot.id ? '<div class="shot"><video id="viewfinder" autoplay playsinline muted></video></div>' +
+      '<div class="actions">' + btn('shutter', '◉ ' + t('shutter'), '') + btn('close-camera', t('close'), 'outline') + '</div></div><aside class="pane evidence-pane"><h3>' +
+      t('evidenceTitle') + '</h3><p class="muted">' + t('noEvidence') + '</p>' + fields.filter(field => field.slot === slot.id).map(fieldLine).join('') + '</aside></div>' :
     (photo ? '<button type="button" class="shot ' + (usable(photo) ? '' : 'bad') + '" data-action="photo-detail" data-photo="' + photo.id + '" aria-label="' +
       t('detail') + '"><img alt="' + esc(label(slot.title)) + '" src="' + media(photo.id + '.jpg') + '"></button>' +
       (photos.length > 1 ? '<div class="thumbs">' + photos.map(row => '<button type="button" class="thumb ' + (usable(row) ? '' : 'bad') +
@@ -172,7 +215,7 @@ function roomView(type) {
     (roofMock(slot) ? '<p class="notice">' + t('roofNote') + '</p>' : '') +
     flags.map(flag => '<p class="notice">⚠ ' + t(flag.code) + '</p>').join('') +
     (!photo && !flags.length && !roofMock(slot) ? '<p class="muted">' + t('noEvidence') + '</p>' : '') +
-    fields.filter(field => field.slot === slot.id).map(fieldLine).join('') + '</aside></div>';
+    fields.filter(field => field.slot === slot.id).map(fieldLine).join('') + '</aside></div>');
 }
 
 function memoView() {
@@ -258,7 +301,10 @@ function render() {
   top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="menu" aria-label="' + t('steps') + '" aria-expanded="' + drawer +
     '"><span class="mark" aria-hidden="true"><span class="burger">☰</span><span class="gem">◇</span></span><span class="wordmark">Reonic <span class="product">' +
     t('product') + '</span></span>' + (live ? '<span class="here">' + esc(visitName(current)) + '</span>' : '') + '</button><div class="top-actions"><span class="tools">' +
-    tools + '</span>' + (live ? btn('record', recorder ? '■ ' + t('stop') : '● ' + t('record'), 'rec ' + (recorder ? 'on' : '')) : '') + '</div></div>';
+    tools + '</span>' + (live ? '<button type="button" class="action outline mini guide ' + (guide ? '' : 'off') + '" data-action="guide" aria-pressed="' + !guide +
+      '" title="' + t(guide ? 'guidePause' : 'guideResume') + '" aria-label="' + t(guide ? 'guidePause' : 'guideResume') + '">' + (guide ? '❚❚' : '▶') + '</button>' + btn('record', recorder ? '■ ' + t('stopShort') : '● ' + t('record'), 'rec ' + (recorder ? 'on' : '')) : '') + '</div></div>' +
+    (recorder ? '<div class="live" aria-live="polite"><b>● ' + t('live') + (guide ? '' : ' · ' + t('guideOff')) + '</b><span id="live-text"></span></div>' : '');
+  liveCaption();
   if (!current || fresh) {
     app.innerHTML = '<div class="center"><section class="panel start"><p class="eyebrow">Reonic · ' + t('product') + '</p><h2>' + t('intro') +
       '</h2><p class="muted">' + t('description') + '</p><form data-form="new">' +
@@ -294,6 +340,8 @@ function render() {
         : roomView(step.slice(5))) + '</section></div>';
     for (const node of app.querySelectorAll('.step.active,.chip.active,.segment.active')) node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  const finder = app.querySelector('#viewfinder');
+  if (finder) finder.srcObject = camera.stream;
   app.setAttribute('aria-busy', String(pending));
 }
 
@@ -413,33 +461,70 @@ function uploadAudio(file, id) {
   });
 }
 
+function liveCaption() {
+  const node = document.querySelector('#live-text');
+  if (node) node.textContent = liveText.trim().slice(-160) || t('listening');
+}
+
+function stopRecording() {
+  if (!recorder || recorder.state !== 'recording') return;
+  recorder.state = 'inactive';
+  clearTimeout(recordingTimer);
+  recorder.node.disconnect();
+  recorder.source.disconnect();
+  stream.getTracks().forEach(track => track.stop());
+  recorder.context.close();
+  if (recorder.socket.readyState === 1) recorder.socket.send('stop');
+  message(t('processing'));
+}
+
 async function toggleRecording() {
-  if (recorder) {
-    if (recorder.state !== 'inactive') recorder.stop();
-    return;
-  }
-  if (!consent || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+  if (recorder) return stopRecording();
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!consent || !navigator.mediaDevices?.getUserMedia || !Context) {
     message(t('noMic'));
     return;
   }
+  const visit = current.id;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    recorder = new MediaRecorder(stream);
-    audioChunks = [];
-    recordingVisit = current.id;
-    recorder.ondataavailable = event => { if (event.data.size) audioChunks.push(event.data); };
-    recorder.onstop = () => {
-      clearTimeout(recordingTimer);
-      const blob = new Blob(audioChunks, { type: recorder.mimeType });
-      stream.getTracks().forEach(track => track.stop());
-      stream = null;
-      recorder = null;
-      audioChunks = [];
-      if (blob.size) uploadAudio(blob, recordingVisit);
-      else render();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const context = new Context({ sampleRate: 24000 });
+    await context.resume();
+    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + base(visit) + '/live?lang=' + lang);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    const source = context.createMediaStreamSource(stream);
+    const node = context.createScriptProcessor(4096, 1, 1);
+    const ratio = context.sampleRate / 24000;
+    node.onaudioprocess = event => {
+      const input = event.inputBuffer.getChannelData(0);
+      const out = new Int16Array(Math.floor(input.length / ratio));
+      for (let i = 0; i < out.length; i++) out[i] = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)])) * 0x7fff;
+      if (socket.readyState === 1) socket.send(out.buffer);
     };
-    recorder.start();
-    recordingTimer = setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); }, 60_000);
+    source.connect(node);
+    node.connect(context.destination);
+    liveText = '';
+    liveMark = 0;
+    recorder = { state: 'recording', socket, context, source, node };
+    let result;
+    socket.onmessage = event => {
+      const data = JSON.parse(event.data);
+      if (data.type === 'text') { liveText += ' ' + data.text; liveCaption(); followTimer ??= setTimeout(follow, 700); }
+      if (data.type === 'done') result = data;
+    };
+    socket.onclose = () => {
+      stopRecording();
+      recorder = null;
+      stream = null;
+      if (current?.id !== visit) return render();
+      const refresh = () => pending ? setTimeout(refresh, 300) : work(async () => {
+        current = await api(base(visit));
+        if (!camera) go('memo');
+        message(result?.status === 'gradium' ? t('saved') : t(result?.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback'));
+      });
+      refresh();
+    };
+    recordingTimer = setTimeout(stopRecording, 120_000);
     render();
   } catch {
     stream?.getTracks().forEach(track => track.stop());
@@ -476,7 +561,10 @@ document.addEventListener('click', event => {
     render();
   }
   if (action === 'next') { const next = nextTarget(); go(next.step, next); render(); }
-  if (action === 'slot') { slotId = control.dataset.id; photoSel = null; render(); }
+  if (action === 'slot') { slotId = control.dataset.id; photoSel = null; closeCamera(); render(); }
+  if (action === 'guide') { guide = !guide; liveMark = liveText.length; message(t(guide ? 'guideOn' : 'guideOff')); render(); }
+  if (action === 'shutter') shutter();
+  if (action === 'close-camera') { closeCamera(); render(); }
   if (action === 'review-item') { reviewField = control.dataset.id; render(); }
   if (action === 'select-photo') { photoSel = photo; render(); }
   if (action === 'segment') { segment = control.dataset.segment; render(); }
