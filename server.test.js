@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import sharp from 'sharp';
-import { transcribe } from './providers.js';
+import { getSurveyProvider, transcribe } from './providers.js';
 
 let data, server, origin;
 before(async () => {
@@ -116,4 +116,36 @@ test('Gradium REST adapter uses language and preserves manual fallback without i
   assert.deepEqual(response, { text: 'Vier Personen.', source: 'gradium' });
   assert.deepEqual(await transcribe(Buffer.alloc(0), 'en', { key: '' }),
     { text: '', source: 'manual_required', reason: 'stt_not_configured' });
+});
+
+test('stub parses spoken English and German counts and fuse units, retaining evidence', async () => {
+  const provider = getSurveyProvider();
+  const extract = (transcript, photos = []) => provider.extract({ address: 'Test address', transcript, photos });
+  const english = await extract('There are four occupants. The main fuse is 60 amps. Roof material: slate. Roof pitch: 32°.');
+  const german = await extract('Hier wohnen fünf Personen. Es gibt eine 60 A Hauptsicherung.', [
+    { id: 'fuse-photo', slot: 'main_fuse', quality: [], observation: 'Hauptsicherung 60 Ampere' },
+  ]);
+  for (const [result, count, quote] of [
+    [english, '4', 'main fuse is 60 amps'],
+    [german, '5', '60 A Hauptsicherung'],
+  ]) {
+    assert.equal(result.items.household_size.value, count);
+    assert.equal(result.items.main_fuse_rating.value, '60 A');
+    assert.equal(result.items.main_fuse_rating.evidence[0].quote, quote);
+    assert.ok(!result.flags.some(flag => ['household_size', 'main_fuse_rating'].includes(flag.fieldId)));
+  }
+  assert.deepEqual(german.items.main_fuse_rating.evidence.map(evidence => evidence.source), ['transcript', 'photo_observation']);
+  assert.equal(english.items.roof_material.value, 'slate');
+  assert.equal(english.items.roof_pitch.value, '32°');
+  for (const [words, noun] of [
+    ['one two three four five six seven eight nine ten', 'occupants'],
+    ['eins zwei drei vier fünf sechs sieben acht neun zehn', 'Personen'],
+  ]) {
+    for (const [index, word] of words.split(' ').entries()) {
+      const result = await extract(word + ' ' + noun);
+      assert.equal(result.items.household_size.value, String(index + 1), word);
+    }
+  }
+  const invalidUnit = await extract('The main fuse is 60 amp-hours.');
+  assert.equal(invalidUnit.items.main_fuse_rating.value, null);
 });

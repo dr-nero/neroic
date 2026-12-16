@@ -1,15 +1,25 @@
 import { spawn } from 'node:child_process';
 import { fields, slots } from './survey.js';
 
+const numberWords = new Map([
+  ['one', 'eins', 'ein', 'eine'], ['two', 'zwei'], ['three', 'drei'], ['four', 'vier'], ['five', 'fünf'],
+  ['six', 'sechs'], ['seven', 'sieben'], ['eight', 'acht'], ['nine', 'neun'], ['ten', 'zehn'],
+].flatMap((words, i) => words.map(word => [word, String(i + 1)])));
+const numberAlternatives = [...numberWords.keys()].join('|');
+const ampUnit = '(?:amps?|amperes?|A)';
+const mainFuse = '(?:main fuse|Hauptsicherung)';
+
 const patterns = {
-  household_size: /\b(\d{1,2})\s*(?:occupants|people|residents|Personen|Bewohner)\b/i,
+  household_size: new RegExp('\\b(\\d{1,2}\\s*|(?:' + numberAlternatives + ')\\s+)(?:occupants?|people|residents?|Person(?:en)?|Bewohner(?:in(?:nen)?)?)\\b', 'i'),
   building_type: /\b(detached(?: house)?|semi-detached(?: house)?|terraced(?: house)?|single.family house|multi.family house|Einfamilienhaus|Reihenhaus|Doppelhaushälfte)\b/i,
   roof_material: /\b(clay tiles?|concrete(?: [A-Za-z]+){0,2} tiles?|slate|metal roof|Tonziegel|Betondachsteine|Schiefer|Metalldach)\b/i,
   roof_pitch: /\b(?:roof pitch|pitch|dachneigung|drone says)(?:\s+(?:is|of|ist))?\s*[:=]?\s*(\d{1,2}|twenty-eight|thirty-five)\s*(?:degrees?\b|grad\b|°)/i,
   roof_tile_type: /\b(Frankfurt(?:er)? pan tiles?|Frankfurter Pfannen?|beaver tails?|flat tiles?|Biber(?:schwanz)?ziegel|Flachziegel)\b/i,
   heating_type: /\b(gas (?:boiler|heating)|oil (?:boiler|heating)|heat pump|Gasheizung|Gaskessel|Ölheizung|Ölkessel|Wärmepumpe)\b/i,
   hot_water_cylinder: /\b(\d{2,4}\s*(?:L\b|lit(?:re|er)s?\b))[^.!?\n]{0,32}\b(?:cylinder|Speicher|Warmwasserspeicher)\b/i,
-  main_fuse_rating: /(?:main fuse|Hauptsicherung)(?:\s+(?:is|ist|rated))?\s*[:=]?\s*(\d{1,3})\s*A\b/i,
+  main_fuse_rating: new RegExp('\\b(?:' + mainFuse + '(?:\\s+(?:is(?:\\s+rated)?|ist|rated)(?:\\s+at)?)?\\s*[:=]?\\s*' +
+    '(\\d{1,3}\\s*|(?:' + numberAlternatives + ')\\s+)' + ampUnit + '\\b(?![-\\s]+hours?\\b)|(\\d{1,3}\\s*|(?:' + numberAlternatives +
+    ')\\s+)' + ampUnit + '(?:\\s+|\\s*-\\s*)' + mainFuse + '\\b)', 'i'),
   annual_consumption: /\b(\d[\d., ]*\s*kWh)\s*(?:\/\s*(?:a|year|Jahr)\b|per year|pro Jahr|jährlich)/i,
   meter_id: /(?:meter (?:number|id)|Zählernummer)(?:\s+(?:is|ist))?\s*[:#]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9-]{4,30})\b/i,
   radiator_changes: /\b(?:radiators?|Heizkörper)\s*:\s*([^.!?\n]+)/i,
@@ -19,8 +29,11 @@ const patterns = {
 
 const canonical = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/^(0+)(?=\d)/, '');
 const fieldValue = (field, match) => {
-  const value = match[1].trim();
-  if (field === 'main_fuse_rating') return value + ' A';
+  const value = (match[1] ?? match[2]).trim();
+  if (field === 'household_size' || field === 'main_fuse_rating') {
+    const number = numberWords.get(value.toLowerCase()) ?? value;
+    return field === 'main_fuse_rating' ? number + ' A' : number;
+  }
   if (field === 'roof_pitch') return ({ 'twenty-eight': '28', 'thirty-five': '35' }[value.toLowerCase()] ?? value) + '°';
   if (field === 'roof_tile_type' && /^frankfurt/i.test(value)) return 'Frankfurt pan tile';
   return value;
