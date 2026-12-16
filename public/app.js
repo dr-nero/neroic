@@ -58,6 +58,32 @@ const reviewItems = () => fields.filter(field => {
   const item = current.survey.items[field.id];
   return item.status || item.manual || (field.required && !item.value);
 });
+const bar = document.querySelector('#status');
+const known = new Set();
+let knownVisit, alarm = false;
+function statusBar(list) {
+  if (!current || fresh) {
+    bar.innerHTML = ''; bar.innerHTML = ''; return; }
+  const parts = [Boolean(current.transcript.trim()), ...slots.map(slot => ['done', 'part'].includes(slotState(slot))),
+    ...fields.map(field => Boolean(current.survey.items[field.id].value))];
+  const done = parts.filter(Boolean).length;
+  const clashes = fields.filter(field => current.survey.items[field.id].status === 'conflict');
+  if (knownVisit !== current.id) { knownVisit = current.id; known.clear(); alarm = false; clashes.forEach(field => known.add(field.id)); }
+  const added = clashes.filter(field => !known.has(field.id));
+  clashes.forEach(field => known.add(field.id));
+  for (const id of [...known]) if (!clashes.some(field => field.id === id)) known.delete(id);
+  if (added.length) { alarm = true; navigator.vibrate?.([120, 80, 120]); }
+  if (!clashes.length || step === 'review') alarm = false;
+  const first = added[0] ?? clashes[0];
+  const open = unresolved(list);
+  bar.innerHTML = '<div class="status"><div class="progress" title="' + t('progressHelp') + '"><strong>' + done + ' ' + t('of') + ' ' + parts.length +
+    '</strong><progress max="' + parts.length + '" value="' + done + '"></progress></div>' +
+    (first ? '<button type="button" class="alert ' + (alarm ? 'ring' : '') + '" role="alert" data-action="step" data-step="review" data-field="' + first.id +
+      '">⚠ <span><b>' + t('conflict') + '</b> ' + esc(label(first.title)) + (clashes.length > 1 ? ' +' + (clashes.length - 1) : '') + '</span></button>'
+      : '<span class="calm">✓ ' + t('noClash') + '</span>') +
+    '<button type="button" class="ready ' + (open ? '' : 'ok') + '" data-action="step" data-step="handoff">' +
+    (open ? '<b>' + open + '</b> ' + t('unresolved') : '✓ ' + t('readyExport')) + ' →</button></div>';
+}
 const itemOpen = field => !current.survey.items[field.id].value;
 function rooms() {
   return [...new Set([...current.route.map(room => room.type), ...Object.keys(roomTypes)])].map(type => ({ type,
@@ -339,6 +365,7 @@ function render() {
       (step === 'plan' ? planView() : step === 'memo' ? memoView() : step === 'review' ? reviewView() : step === 'handoff' ? handoffView()
         : roomView(step.slice(5))) + '</section></div>';
     for (const node of app.querySelectorAll('.step.active,.chip.active,.segment.active')) node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    statusBar(list);
   }
   const finder = app.querySelector('#viewfinder');
   if (finder) finder.srcObject = camera.stream;

@@ -61,6 +61,8 @@ export const copy = {
   guideOff: ['Voice guidance paused', 'Sprachführung pausiert'], guided: ['Heard you. Opening:', 'Verstanden. Öffne:'],
   shutter: ['Take photo', 'Foto aufnehmen'], noCamera: ['Camera unavailable. Use the Camera or Upload button.', 'Kamera nicht verfügbar. Bitte Kamera- oder Hochladen-Schaltfläche verwenden.'],
   stopShort: ['Stop', 'Stopp'],
+  of: ['of', 'von'], noClash: ['Memo and photos agree', 'Memo und Fotos stimmen überein'],
+  progressHelp: ['Memo, photo slots and survey fields captured', 'Memo, Fotoplätze und Felder erfasst'],
   suggestedTag: ['Suggested', 'Vorschlag'],
   why_photo: ['Visible on site, so the photo outranks the memo.', 'Vor Ort sichtbar, daher zählt das Foto mehr als die Memo.'],
   why_memo: ['Household fact, so the memo outranks the photo.', 'Angabe zum Haushalt, daher zählt die Memo mehr als das Foto.'],
