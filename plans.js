@@ -13,7 +13,7 @@ const layouts = {
   ],
   'home-3': [
     ['Basement', -1, [['Cellar', 0, 0, .5, .45], ['Meter & boiler', .5, 0, .5, .45, 'utility'], ['Stairs', 0, .45, .25, .55], ['Hobby room', .25, .45, .75, .55]]],
-    ['Ground floor', 0, [['Entrance', 0, 0, .35, .4, 'entry'], ['Kitchen', .35, 0, .65, .4], ['Stairs', 0, .4, .25, .6], ['Living room', .25, .4, .75, .6, 'living']]],
+    ['Ground floor', 0, [['Kitchen', 0, 0, .6, .4], ['Stairs', .6, 0, .4, .4], ['Living room', 0, .4, .45, .6, 'living'], ['Entrance', .45, .4, .3, .6, 'entry'], ['WC', .75, .4, .25, .6]]],
     ['Loft', 1, [['Roof space', 0, 0, 1, .55, 'loft'], ['Study', 0, .55, .55, .45], ['Loft hatch', .55, .55, .45, .45]]],
   ],
 };
