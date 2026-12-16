@@ -54,7 +54,7 @@ export const fields = [
 export function rankRooms(rooms) {
   const pending = [...rooms];
   const order = [];
-  let current = pending.find(room => room.type === 'entry') ?? pending[0];
+  let current = pending.find(room => room.type === 'outside') ?? pending.find(room => room.type === 'entry') ?? pending[0];
   while (current) {
     order.push(current);
     pending.splice(pending.indexOf(current), 1);
