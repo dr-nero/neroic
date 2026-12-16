@@ -4,15 +4,16 @@ A bilingual installer tool for collecting evidence, reviewing a structured surve
 
 ## Run on the VM
 
-Requires Node 22+ and FFmpeg for audio transcription.
+Install Node.js 22+ and FFmpeg. FFmpeg validates uploaded audio and prepares it for transcription.
 
 ```sh
 npm ci
-cp .env.example .env
 npm start
 ```
 
-Open http://localhost:3000. The app opens on the first of three seeded fictional sample homes with test photos and transcripts; a separate illustration-only demo is also available. Set `GRADIUM_API_KEY` in the environment (never in Git) for optional server-side transcription. Microphone access requires localhost or HTTPS. The service listens on the VM network; without a separate authentication layer, **use only synthetic or approved anonymized data**. Visits and media persist in `data/`; set `DATA_DIR` for a different data volume. Run `npm test` for offline checks.
+For optional speech-to-text, set `GRADIUM_API_KEY` in the server environment before running `npm start`, or copy `.env.example` to the gitignored `.env` and configure it there. Without a key, users can save audio and enter notes manually. Never commit the key.
+
+Open http://localhost:3000. The app opens on the first of three seeded fictional sample homes with test photos and transcripts; a separate illustration-only demo is also available. Microphone access requires localhost or HTTPS. The service listens on the VM network; without a separate authentication layer, **use only synthetic or approved anonymized data**. Visits and media persist in `data/`; set `DATA_DIR` for a different data volume. Run `npm test` for offline checks.
 
 ## Walkthrough
 
