@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { fields, rankRooms, roomTypes, segments, slots } from './survey.js';
 import { measurePixels, photoIssues } from './quality.js';
-import { getSurveyProvider, transcribe, wavFromAudio } from './providers.js';
+import { getSurveyProvider, transcribe, usablePhoto, wavFromAudio } from './providers.js';
 import { detectAudioType } from './public/audio.js';
 import { illustration } from './art.js';
 import { sampleIds, scoreSamples, loadSample } from './samples.js';
@@ -15,6 +15,8 @@ import { sampleIds, scoreSamples, loadSample } from './samples.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.DATA_DIR || path.join(root, 'data'));
 const demoId = 'demo';
+const twistId = 'twist';
+const twistMemo = 'Homeowner memo: four of us live here. It is a single-family house. The heating is an old oil boiler in the basement. The roof is covered with slate. The main fuse is 63 amps.';
 const isSample = id => sampleIds.includes(id);
 const demoSlots = [['main_house_front', 'house'], ['heating_system', 'boiler'], ['electric_meter_equipment', 'meter']];
 const demoTranscript = 'This is a detached house with 4 occupants. The current system is a gas boiler. Main fuse is 63 A. Annual heating consumption is 18500 kWh per year. Heat pump location: north garden wall.';
@@ -30,11 +32,11 @@ const queues = new Map();
 
 function newVisit(address, lang, id = randomUUID()) {
   return { id, address, lang, createdAt: new Date().toISOString(), photos: [], transcript: '', transcriptSource: null,
-    audio: null, roofFallback: null, plan: null, rooms: [] };
+    audio: null, roofFallback: null, plan: null, rooms: [], resolutions: {} };
 }
 
 async function getVisit(id) {
-  if (id !== demoId && !isSample(id) && !uuid.test(id)) fail(404, 'visit_not_found');
+  if (id !== demoId && id !== twistId && !isSample(id) && !uuid.test(id)) fail(404, 'visit_not_found');
   try { return JSON.parse(await readFile(dataPath(id), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') fail(404, 'visit_not_found'); throw error; }
 }
@@ -76,8 +78,13 @@ export async function processedImage(bytes, scale) {
 }
 
 async function present(visit) {
+  if (provider.pending?.(visit)) {
+    visit = await update(visit.id, async draft => {
+      if (provider.pending(draft)) await provider.enrich(draft, photo => readFile(path.join(folder(draft.id), photo.id + '.jpg')));
+    });
+  }
   const survey = await provider.extract(visit);
-  if (visit.roofFallback && !visit.photos.some(photo => photo.slot === 'roof_overview' && !photo.quality.length)) {
+  if (visit.roofFallback && !visit.photos.some(photo => photo.slot === 'roof_overview' && usablePhoto(photo))) {
     survey.flags.push({ code: 'roof_manual_followup', slotId: 'roof_overview' });
   }
   return { ...visit, survey, route: rankRooms(visit.rooms) };
@@ -89,7 +96,7 @@ export async function buildExport(visit) {
     schemaVersion: '1.0',
     mapping: 'provisional-reonic-form-mapping',
     visitId: view.id,
-    sandbox: view.id === demoId || isSample(view.id),
+    sandbox: view.id === demoId || view.id === twistId || isSample(view.id),
     address: view.address,
     language: view.lang,
     extractionProvider: view.survey.provider,
@@ -110,6 +117,10 @@ export async function buildExport(visit) {
     memo: view.audio ? { path: 'reference/memo.audio', mime: view.audio.type } : null,
     roofReference: view.roofFallback ? { ...view.roofFallback, path: 'reference/roof-mock.svg' } : null,
     blueprint: view.plan ? { path: 'reference/blueprint.jpg', route: view.route } : null,
+    conflicts: fields.filter(field => view.survey.items[field.id].status).map(field => {
+      const { status, options, suggested, resolution, value } = view.survey.items[field.id];
+      return { fieldId: field.id, status, options, suggested, resolution: resolution ?? null, value };
+    }),
     flags: view.survey.flags,
   };
 }
@@ -135,7 +146,7 @@ app.get('/api/sample-evaluation', async (req, res) => {
 });
 app.get('/api/visits', async (req, res) => {
   const visitDirs = await readdir(data, { withFileTypes: true });
-  const visits = await Promise.all(visitDirs.filter(row => row.isDirectory() && (row.name === demoId || isSample(row.name) || uuid.test(row.name)))
+  const visits = await Promise.all(visitDirs.filter(row => row.isDirectory() && (row.name === demoId || row.name === twistId || isSample(row.name) || uuid.test(row.name)))
     .map(row => getVisit(row.name).catch(error => { if (error.status === 404) return null; throw error; })));
   res.json(visits.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(({ id, address, lang, createdAt }) => ({ id, address, lang, createdAt })));
@@ -194,6 +205,21 @@ app.put('/api/visits/:id/transcript', async (req, res) => {
   });
   res.json(await present(result));
 });
+app.put('/api/visits/:id/resolutions/:fieldId', async (req, res) => {
+  const value = clean(req.body?.value);
+  const source = ['memo', 'photo', 'manual'].includes(req.body?.source) ? req.body.source : 'manual';
+  const item = (await present(await getVisit(req.params.id))).survey.items[req.params.fieldId];
+  if (!item?.conflictKey) fail(409, 'no_conflict');
+  if (!value) fail(400, 'value_required');
+  const result = await update(req.params.id, visit => {
+    (visit.resolutions ??= {})[req.params.fieldId] = { value, source, key: item.conflictKey, at: new Date().toISOString() };
+  });
+  res.json(await present(result));
+});
+app.delete('/api/visits/:id/resolutions/:fieldId', async (req, res) => {
+  const result = await update(req.params.id, visit => { delete visit.resolutions?.[req.params.fieldId]; });
+  res.json(await present(result));
+});
 app.post('/api/visits/:id/memo', rawAudio, async (req, res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'missing_audio');
   const type = detectAudioType(req.body, String(req.query.mime || ''), String(req.query.filename || ''));
@@ -202,6 +228,7 @@ app.post('/api/visits/:id/memo', rawAudio, async (req, res) => {
   let wav;
   try { wav = await wavFromAudio(req.body); }
   catch { fail(415, 'invalid_audio'); }
+  console.log('memo upload:', type, 'claimed=' + String(req.query.mime || ''), 'bytes=' + req.body.length, 'wav_bytes=' + wav.length);
   const result = await transcribe(req.body, language(req.query.lang), { decode: () => wav });
   const visit = await update(req.params.id, async draft => {
     await writeFile(path.join(folder(draft.id), 'memo.audio'), req.body);
@@ -276,6 +303,19 @@ export async function initialize() {
       visit.photos.push({ id: photoId, slot, quality: issues, observation: '', demo: false });
     }
     await writeVisit(visit);
+  }
+  if (!await getVisit(twistId).catch(error => { if (error.status === 404) return null; throw error; })) {
+    const sample = await loadSample('home-2', processedImage);
+    const twist = newVisit('Twist home · memo vs photos', 'en', twistId);
+    twist.transcript = twistMemo;
+    twist.transcriptSource = 'sample';
+    await mkdir(folder(twistId), { recursive: true });
+    for (const { slot, issues, jpg } of sample.photos) {
+      const photoId = randomUUID();
+      await writeFile(path.join(folder(twistId), photoId + '.jpg'), jpg);
+      twist.photos.push({ id: photoId, slot, quality: issues, observation: '', demo: false });
+    }
+    await writeVisit(twist);
   }
   const visit = await getVisit(demoId).catch(error => { if (error.status === 404) return null; throw error; });
   if (visit) return;

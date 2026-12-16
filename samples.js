@@ -18,8 +18,10 @@ export async function scoreSamples(processImage, provider) {
   const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : value;
   for (const id of sampleIds) {
     const { transcript, photos, expected } = await loadSample(id, processImage);
-    const survey = await provider.extract({ address: 'Sample Home ' + id.at(-1), transcript,
-      photos: photos.map(photo => ({ id: photo.file, slot: photo.slot, quality: photo.issues, observation: '' })) });
+    const visit = { address: 'Sample Home ' + id.at(-1), transcript,
+      photos: photos.map(photo => ({ id: photo.file, slot: photo.slot, quality: photo.issues, observation: '' })) };
+    if (provider.pending?.(visit)) await provider.enrich(visit, photo => photos.find(row => row.file === photo.id).jpg);
+    const survey = await provider.extract(visit);
     const checks = Object.entries(expected).map(([fieldId, reference]) => {
       const item = survey.items[fieldId];
       const status = survey.flags.some(flag => flag.code === 'conflict' && flag.fieldId === fieldId) ? 'conflict'

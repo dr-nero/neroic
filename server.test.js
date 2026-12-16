@@ -189,3 +189,22 @@ test('stub parses spoken English and German counts and fuse units, retaining evi
   const invalidUnit = await extract('The main fuse is 60 amp-hours.');
   assert.equal(invalidUnit.items.main_fuse_rating.value, null);
 });
+
+test('homeowner memo that contradicts a photo is flagged, photo is suggested, and the installer decision sticks', async () => {
+  const { assemble } = await import('./providers.js');
+  const visit = { address: 'x', photos: [{ id: 'p1', slot: 'heating_system', quality: [],
+    vision: { summary: 'Wall-mounted gas boiler', matchesSlot: true, facts: {} } }] };
+  const claims = { heating_type: [
+    { value: 'oil boiler', source: 'transcript', quote: 'old oil boiler', speaker: 'homeowner' },
+    { value: 'gas boiler', source: 'photo_vision', photoId: 'p1', quote: 'Wall-mounted gas boiler' }] };
+  const open = assemble(visit, claims, 'test');
+  assert.equal(open.items.heating_type.value, null);
+  assert.deepEqual(open.items.heating_type.suggested, { value: 'gas boiler', source: 'photo' });
+  assert.ok(open.flags.some(flag => flag.code === 'conflict' && flag.fieldId === 'heating_type'));
+  const resolutions = { heating_type: { value: 'gas boiler', source: 'photo', key: open.items.heating_type.conflictKey } };
+  const done = assemble({ ...visit, resolutions }, claims, 'test');
+  assert.equal(done.items.heating_type.value, 'gas boiler');
+  assert.ok(!done.flags.some(flag => flag.code === 'conflict'));
+  claims.heating_type[0].value = 'heat pump';
+  assert.equal(assemble({ ...visit, resolutions }, claims, 'test').items.heating_type.status, 'conflict');
+});

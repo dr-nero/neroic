@@ -44,6 +44,7 @@ function message(text) {
   toastTimer = setTimeout(() => { notice.textContent = ''; }, 5500);
 }
 
+const conflicts = () => current.survey.flags.filter(flag => flag.code === 'conflict').length;
 function missing() {
   return current.survey.flags.filter(flag => ['required_field_missing', 'required_photo_missing'].includes(flag.code)).length;
 }
@@ -91,21 +92,38 @@ function photoGroups() {
   return groups;
 }
 
+function conflictBox(field, item) {
+  if (item.status === 'resolved') return '<div class="conflict done"><span class="pill">✓ ' + t('resolvedBy') + ' · ' +
+    t('opt_' + item.resolution.source) + '</span>' + btn('reopen', t('reopen'), 'ghost mini', 'data-field="' + field.id + '"') + '</div>';
+  return '<div class="conflict"><strong>⚠ ' + t('conflictTitle') + '</strong>' + item.options.map(option => {
+    const suggested = option.value === item.suggested.value;
+    return '<div class="option ' + (suggested ? 'suggested' : '') + '"><div><small>' + t('opt_' + option.source) + (copy['speaker_' + option.speaker] && option.source === 'memo' ? ' (' + t('speaker_' + option.speaker) + ')' : '') +
+      (suggested ? ' · <b>' + t('suggestedTag') + '</b>' : '') + '</small><p><b>' + esc(option.value) + '</b></p><p class="evidence">“' +
+      esc(option.quote) + '”</p>' + (suggested ? '<p class="evidence">' + t('why_' + item.suggested.source) + '</p>' : '') + '</div><div class="actions">' +
+      (option.photoId ? btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' + option.photoId + '"') : '') +
+      btn('resolve', t('useThis'), suggested ? 'mini' : 'outline mini', 'data-field="' + field.id + '" data-source="' + option.source +
+        '" data-value="' + esc(option.value) + '"') + '</div></div>';
+  }).join('') + '<form class="inline-form" data-form="resolve" data-field="' + field.id + '"><input name="value" maxlength="160" required aria-label="' +
+    t('otherValue') + '" placeholder="' + t('otherValue') + '"><button class="action outline mini">' + t('confirm') + '</button></form></div>';
+}
+
 function fieldRows(rows) {
   return rows.map(field => {
     const item = current.survey.items[field.id];
     return '<div class="field-row"><div class="row"><h3>' + esc(label(field.title)) + (field.required ? ' *' : '') + '</h3>' +
       (item.confidence !== null ? '<span class="pill" title="' + t('confidence') + '">' + Math.round(item.confidence * 100) + '%</span>' : '') + '</div>' +
-      '<p>' + esc(item.value ?? t('noValue')) + '</p>' +
-      item.evidence.map(evidence => '<p class="evidence">' + t('source_' + evidence.source) + ': “' + esc(evidence.quote) + '”' +
-        (evidence.photoId ? ' ' + btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' + evidence.photoId + '"') : '') + '</p>').join('') + '</div>';
+      '<p>' + esc(item.value ?? t(item.status === 'conflict' ? 'conflict' : 'noValue')) + '</p>' +
+      (item.status ? conflictBox(field, item) : '') +
+      (item.status === 'conflict' ? '' : item.evidence.map(evidence => '<p class="evidence">' + t('source_' + evidence.source) + ': “' + esc(evidence.quote) + '”' +
+        (evidence.photoId ? ' ' + btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' + evidence.photoId + '"') : '') + '</p>').join('')) + '</div>';
   }).join('');
 }
 
 function flagList() {
   return current.survey.flags.length ? '<ul class="flags">' + current.survey.flags.map(flag => {
     const row = fields.find(field => field.id === flag.fieldId) ?? slots.find(slot => slot.id === flag.slotId);
-    return '<li>' + t(flag.code) + (row ? ' · ' + esc(label(row.title)) : '') + '</li>';
+    return '<li class="' + (flag.code === 'conflict' ? 'hot' : '') + '">' + t(flag.code) + (row ? ' · ' + esc(label(row.title)) : '') +
+      (flag.code === 'conflict' ? ' ' + btn('goto-field', t('review'), 'ghost mini', 'data-segment="' + row.segment + '"') : '') + '</li>';
   }).join('') + '</ul>' : '<p class="inline-info">' + t('allReady') + '</p>';
 }
 
@@ -121,7 +139,7 @@ function captureView() {
     btn('record', recorder ? t('stop') : '● ' + t('record'), recorder ? 'dark' : '', consent || recorder ? '' : 'disabled') +
     btn('pick-audio', t('audioUpload'), 'outline', consent ? '' : 'disabled') + '</div>' +
     (current.audio ? '<audio controls src="' + media('memo.audio?v=' + (current.audio.updatedAt ?? '1')) + '"></audio>' : '') +
-    (current.audio?.status === 'manual_required' ? '<p class="notice">' + t('speechFallback') + '</p>' : '') +
+    (current.audio?.status === 'manual_required' ? '<p class="notice">' + t(current.audio.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback') + '</p>' : '') +
     '<form data-form="notes"><label>' + t('notes') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
     '</textarea></label><button class="action outline">' + t('save') + '</button></form></section><section class="panel"><h3>' +
     t('extracted') + '</h3>' + flagList() + '<div class="actions">' + btn('view', t('review'), 'dark full', 'data-view="handoff"') +
@@ -161,13 +179,16 @@ function handoffView() {
     base() + '/export?format=zip">' + t('export') + '</a><a class="action outline" href="' + base() + '/export">' + t('json') +
     '</a></div></section><div class="handoff-layout"><nav class="panel section-nav" aria-label="' + t('handoff') + '">' +
     segments.map(([id, ...names]) => '<button class="segment ' + (id === segment ? 'active' : '') + '" data-action="segment" data-segment="' + id +
-      '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span>' + esc(label(names)) + '</button>').join('') +
+      '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span>' + esc(label(names)) +
+      (fields.some(field => field.segment === id && current.survey.items[field.id].status === 'conflict') ? ' <span class="dot" aria-label="' + t('conflict') + '">!</span>' : '') +
+      '</button>').join('') +
     '</nav><section class="panel"><div class="title-row"><div><p class="eyebrow">' + segment + '</p><h2>' + esc(segmentName(segment)) +
     '</h2></div></div>' + fieldRows(fields.filter(field => field.segment === segment)) +
     (photoRows.length ? '<div class="group">' + photoGrid(photoRows, false) + '</div>' : '') +
     (segment === '1.1' && current.roofFallback && !current.photos.some(photo => photo.slot === 'roof_overview' && !photo.quality.length) ?
       '<p class="notice foot">' + t('roofNote') + '</p>' : '') + '<div class="row foot"><span class="pill ' + (missing() ? 'warn' : '') +
     '">' + (missing() ? missing() + ' · ' + t('missing') : t('allReady')) + '</span>' +
+    (conflicts() ? '<span class="pill warn">' + conflicts() + ' · ' + t('conflictOpen') + '</span>' : '') +
     (i < segments.length - 1 ? btn('segment', t('next') + ' →', 'dark', 'data-segment="' + segments[i + 1][0] + '"') : '') +
     '</div></section></div></div>';
 }
@@ -379,6 +400,12 @@ document.addEventListener('click', event => {
   if (action === 'new' && !recorder) { fresh = true; render(); }
   if (action === 'view' && !recorder) { view = control.dataset.view; render(); }
   if (action === 'segment') { segment = control.dataset.segment; render(); }
+  if (action === 'goto-field') { view = 'handoff'; segment = control.dataset.segment; render(); }
+  if (action === 'resolve') work(async () => {
+    current = await api(base() + '/resolutions/' + control.dataset.field, { method: 'PUT',
+      json: { value: control.dataset.value, source: control.dataset.source } });
+  });
+  if (action === 'reopen') work(async () => { current = await api(base() + '/resolutions/' + control.dataset.field, { method: 'DELETE' }); });
   if (action === 'photo-detail') showPhoto(photo);
   if (action === 'pick-photo') {
     control.closest('dialog')?.close();
@@ -434,6 +461,9 @@ document.addEventListener('submit', event => {
     segment = '1.1';
     consent = false;
     localStorage.setItem('visit', current.id);
+  });
+  if (form.dataset.form === 'resolve') work(async () => {
+    current = await api(base() + '/resolutions/' + form.dataset.field, { method: 'PUT', json: { value: data.value, source: 'manual' } });
   });
   if (form.dataset.form === 'notes') work(async () => {
     current = await api(base() + '/transcript', { method: 'PUT', json: { text: data.text } });
