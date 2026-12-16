@@ -49,12 +49,16 @@ async function writeVisit(visit) {
   await rename(temp, dataPath(visit.id));
 }
 
+// What the presenting device is looking at, so a second browser can follow it.
+const screen = { rev: 0, seq: 0, view: null };
+
 function update(id, handler) {
   const before = queues.get(id) || Promise.resolve();
   const result = before.catch(() => {}).then(async () => {
     const visit = await getVisit(id);
     await handler(visit);
     await writeVisit(visit);
+    screen.rev += 1;
     return visit;
   });
   queues.set(id, result);
@@ -224,6 +228,15 @@ app.put('/api/visits/:id/photos/:photoId', async (req, res) => {
     photo.observation = clean(req.body?.observation, 350);
   });
   res.json(await present(result));
+});
+app.get('/api/screen', (req, res) => res.set('Cache-Control', 'no-store').json(screen));
+app.post('/api/screen', (req, res) => {
+  const text = (value, max = 80) => typeof value === 'string' ? value.slice(0, max) : null;
+  const body = req.body ?? {};
+  screen.view = { visit: text(body.visit), step: text(body.step), slot: text(body.slot), field: text(body.field), segment: text(body.segment, 8),
+    photo: text(body.photo), lang: body.lang === 'de' ? 'de' : 'en', live: text(body.live, 200), camera: body.camera === true, fresh: body.fresh === true };
+  screen.seq += 1;
+  res.json({ ok: true });
 });
 app.put('/api/visits/:id/transcript', async (req, res) => {
   const result = await update(req.params.id, visit => {

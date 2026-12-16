@@ -21,6 +21,40 @@ const issuesText = issues => issues.map(t).join(', ');
 const isSample = id => /^home-[1-3]$/.test(id);
 const visitName = row => isSample(row.id) ? t('sample') + ' ' + row.id.at(-1) : row.address;
 
+// Open the app with ?watch on a second screen to follow the device that is doing the visit.
+const watch = new URLSearchParams(location.search).has('watch');
+let remote = null, sent = '', sending = false, seen = '';
+function publish() {
+  if (watch || sending) return;
+  const view = { visit: current?.id ?? null, step, slot: slotId ?? null, field: reviewField ?? null, segment, photo: photoSel ?? null, lang,
+    live: recorder ? liveText.trim().slice(-160) : null, camera: Boolean(camera), fresh };
+  const body = JSON.stringify(view);
+  if (body === sent) return;
+  sent = body;
+  sending = true;
+  fetch('/api/screen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => { sent = ''; })
+    .finally(() => { sending = false; setTimeout(publish, 150); });
+}
+async function mirror() {
+  try {
+    const data = await (await fetch('/api/screen', { cache: 'no-store' })).json();
+    const view = data.view;
+    const mark = data.rev + ':' + data.seq;
+    if (view?.visit && mark !== seen && !pending) {
+      const stale = !current || current.id !== view.visit || remote?.rev !== data.rev;
+      if (stale) current = await api(base(view.visit));
+      seen = mark;
+      remote = { ...view, rev: data.rev };
+      lang = view.lang;
+      fresh = false;
+      go(view.step, { slot: view.slot ?? undefined, field: view.field ?? undefined, segment: view.segment ?? undefined });
+      photoSel = view.photo;
+      render();
+    }
+  } catch { /* keep the last view and try again */ }
+  setTimeout(mirror, 600);
+}
+
 async function api(url, { method = 'GET', json, bytes } = {}) {
   const options = { method };
   if (json !== undefined) {
@@ -389,7 +423,9 @@ function render() {
     t('product') + '</span></span>' + (live ? '<span class="here">' + esc(visitName(current)) + '</span>' : '') + '</button><div class="top-actions"><span class="tools">' +
     tools + '</span>' + (live ? '<button type="button" class="action outline mini guide ' + (guide ? '' : 'off') + '" data-action="guide" aria-pressed="' + !guide +
       '" title="' + t(guide ? 'guidePause' : 'guideResume') + '" aria-label="' + t(guide ? 'guidePause' : 'guideResume') + '">' + (guide ? '❚❚' : '▶') + '</button>' + btn('record', recorder ? '■ ' + t('stopShort') : '● ' + t('record'), 'rec ' + (recorder ? 'on' : '')) : '') + '</div></div>' +
-    (recorder ? '<div class="live" aria-live="polite"><b>● ' + t('live') + (guide ? '' : ' · ' + t('guideOff')) + '</b><span id="live-text"></span></div>' : '');
+    (recorder ? '<div class="live" aria-live="polite"><b>● ' + t('live') + (guide ? '' : ' · ' + t('guideOff')) + '</b><span id="live-text"></span></div>' : '') +
+    (watch ? '<div class="live"><b>● ' + t(remote?.live != null ? 'live' : 'mirror') + '</b><span>' + esc(remote ? remote.live || (remote.camera ? t('cameraOn') : '') : t('mirrorWait')) +
+      '</span></div>' : '');
   liveCaption();
   if (!current || fresh) {
     app.innerHTML = '<div class="center"><section class="panel start"><p class="eyebrow">Reonic · ' + t('product') + '</p><h2>' + t('intro') +
@@ -432,6 +468,7 @@ function render() {
   const finder = app.querySelector('#viewfinder');
   if (finder) finder.srcObject = camera.stream;
   app.setAttribute('aria-busy', String(pending));
+  publish();
 }
 
 async function load(id) {
@@ -553,6 +590,7 @@ function uploadAudio(file, id) {
 function liveCaption() {
   const node = document.querySelector('#live-text');
   if (node) node.textContent = liveText.trim().slice(-160) || t('listening');
+  publish();
 }
 
 function stopRecording() {
@@ -746,3 +784,4 @@ work(async () => {
   await load(visits.some(row => row.id === saved) ? saved : visits.some(row => row.id === 'home-1') ? 'home-1' : 'demo');
 });
 api('/api/sample-evaluation').then(data => { evaluation = data; if (isSample(current?.id ?? '') && !pending) render(); }).catch(() => {});
+if (watch) mirror();

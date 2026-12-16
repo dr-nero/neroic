@@ -69,6 +69,8 @@ export const copy = {
   planOn: ['route active', 'Route aktiv'], planOff: ['add for a guided route', 'für geführte Route hinzufügen'],
   noAudio: ['Audio snippet unavailable.', 'Audioausschnitt nicht verfügbar.'],
   tileFields: ['fields', 'Felder'], tilePhotos: ['usable photos', 'nutzbare Fotos'], tileDecisions: ['installer decisions', 'Entscheidungen'],
+  mirror: ['Following the phone', 'Folgt dem Handy'], mirrorWait: ['Waiting for the phone…', 'Warte auf das Handy…'],
+  cameraOn: ['Camera open on the phone', 'Kamera am Handy geöffnet'],
   suggestedTag: ['Suggested', 'Vorschlag'],
   why_photo: ['Visible on site, so the photo outranks the memo.', 'Vor Ort sichtbar, daher zählt das Foto mehr als die Memo.'],
   why_memo: ['Household fact, so the memo outranks the photo.', 'Angabe zum Haushalt, daher zählt die Memo mehr als das Foto.'],
