@@ -6,11 +6,13 @@ import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import sharp from 'sharp';
 import { getSurveyProvider, transcribe } from './providers.js';
+import { detectAudioType } from './public/audio.js';
 
 let data, server, origin;
 before(async () => {
   data = await mkdtemp(path.join(os.tmpdir(), 'reonic-test-'));
   process.env.DATA_DIR = data;
+  delete process.env.GRADIUM_API_KEY;
   const { app, initialize } = await import('./server.js');
   await initialize();
   server = await new Promise(resolve => {
@@ -116,6 +118,44 @@ test('Gradium REST adapter uses language and preserves manual fallback without i
   assert.deepEqual(response, { text: 'Vier Personen.', source: 'gradium' });
   assert.deepEqual(await transcribe(Buffer.alloc(0), 'en', { key: '' }),
     { text: '', source: 'manual_required', reason: 'stt_not_configured' });
+});
+
+test('invalid memo uploads do not replace a playable recording or its metadata', async () => {
+  const created = await (await request('/api/visits', 'POST', { address: 'Memo visit' })).json();
+  const url = '/api/visits/' + created.id;
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24);
+  wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(3200, 40);
+  const endpoint = (mime, filename) => url + '/memo?' + new URLSearchParams({ mime, filename });
+  const accepted = await request(endpoint('', 'memo.wav'), 'POST', wav);
+  assert.equal(accepted.status, 200);
+  const audio = (await accepted.json()).audio;
+  assert.equal(audio.type, 'audio/wav');
+  assert.equal(detectAudioType(wav.subarray(0, 16), 'audio/x-wav', 'memo.WAV'), 'audio/wav');
+  for (const [mime, filename, bytes] of [
+    ['text/plain', 'memo.txt', Buffer.from('This is not audio')],
+    ['audio/wav', 'memo.wav', Buffer.from('Fake WAV')],
+    ['audio/wav', 'memo.txt', wav],
+    ['audio/wav', 'memo.wav', wav.subarray(0, 16)],
+  ]) {
+    const rejected = await request(endpoint(mime, filename), 'POST', bytes);
+    assert.equal(rejected.status, 415);
+    assert.deepEqual(await rejected.json(), { error: 'invalid_audio' });
+  }
+  const stored = await request(url + '/media/memo.audio');
+  assert.equal(stored.headers.get('content-type'), 'audio/wav');
+  assert.deepEqual(Buffer.from(await stored.arrayBuffer()), wav);
+  assert.deepEqual((await (await request(url)).json()).audio, audio);
 });
 
 test('stub parses spoken English and German counts and fuse units, retaining evidence', async () => {

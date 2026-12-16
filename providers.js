@@ -85,10 +85,10 @@ export function getSurveyProvider(name = 'stub') {
   return surveyProviders[name];
 }
 
-function wavFromAudio(bytes) {
+export function wavFromAudio(bytes) {
   return new Promise((resolve, reject) => {
     const child = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', '120',
-      '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'],
+      '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'],
       { stdio: ['pipe', 'pipe', 'ignore'], signal: AbortSignal.timeout(15_000) });
     const chunks = [];
     child.stdout.on('data', chunk => chunks.push(chunk));
@@ -99,7 +99,7 @@ function wavFromAudio(bytes) {
       const wav = Buffer.concat(chunks);
       wav.writeUInt32LE(wav.length - 8, 4);
       for (let i = 12; i + 8 <= wav.length;) {
-        if (wav.toString('ascii', i, i + 4) === 'data') {
+        if (wav.toString('ascii', i, i + 4) === 'data' && wav.length > i + 8) {
           wav.writeUInt32LE(wav.length - i - 8, i + 4);
           return resolve(wav);
         }

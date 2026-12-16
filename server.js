@@ -7,7 +7,8 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { fields, rankRooms, roomTypes, segments, slots } from './survey.js';
 import { measurePixels, photoIssues } from './quality.js';
-import { getSurveyProvider, transcribe } from './providers.js';
+import { getSurveyProvider, transcribe, wavFromAudio } from './providers.js';
+import { detectAudioType } from './public/audio.js';
 import { illustration } from './art.js';
 import { sampleIds, scoreSamples, loadSample } from './samples.js';
 
@@ -195,11 +196,13 @@ app.put('/api/visits/:id/transcript', async (req, res) => {
 });
 app.post('/api/visits/:id/memo', rawAudio, async (req, res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'missing_audio');
-  const mediaType = String(req.query.mime || '').split(';')[0];
-  const knownTypes = ['audio/wav', 'audio/x-wav', 'audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/flac'];
-  const type = knownTypes.includes(mediaType) ? mediaType : 'application/octet-stream';
+  const type = detectAudioType(req.body, String(req.query.mime || ''), String(req.query.filename || ''));
+  if (!type) fail(415, 'invalid_audio');
   await getVisit(req.params.id);
-  const result = await transcribe(req.body, language(req.query.lang));
+  let wav;
+  try { wav = await wavFromAudio(req.body); }
+  catch { fail(415, 'invalid_audio'); }
+  const result = await transcribe(req.body, language(req.query.lang), { decode: () => wav });
   const visit = await update(req.params.id, async draft => {
     await writeFile(path.join(folder(draft.id), 'memo.audio'), req.body);
     draft.audio = { type, status: result.source, reason: result.reason ?? null, updatedAt: Date.now() };

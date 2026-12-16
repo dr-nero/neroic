@@ -14,6 +14,7 @@ export const copy = {
   consent: ['Recording consent obtained', 'Einwilligung zur Aufnahme liegt vor'], record: ['Record', 'Aufnehmen'], stop: ['Stop recording', 'Aufnahme beenden'],
   noMic: ['Microphone unavailable. You can upload audio or type notes.', 'Mikrofon nicht verfügbar. Audio hochladen oder Notizen eingeben.'],
   audioUpload: ['Upload audio', 'Audio hochladen'], processing: ['Processing audio…', 'Audio wird verarbeitet…'],
+  invalid_audio: ['Choose a playable WAV, MP3, M4A, WebM, Ogg, AAC or FLAC audio file.', 'Bitte eine abspielbare WAV-, MP3-, M4A-, WebM-, Ogg-, AAC- oder FLAC-Audiodatei auswählen.'],
   notes: ['Transcript or notes', 'Transkript oder Notizen'], save: ['Save', 'Speichern'], saved: ['Saved', 'Gespeichert'],
   speechFallback: ['No automatic transcript. Listen to the memo and enter notes below.', 'Kein automatisches Transkript. Memo anhören und Notizen unten eingeben.'],
   extracted: ['Survey readiness', 'Stand der Erfassung'], review: ['Review Reonic fields', 'Reonic-Felder prüfen'],

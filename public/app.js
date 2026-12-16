@@ -1,5 +1,6 @@
 import { fields, roomTypes, segments, slots } from '/survey.js';
 import { measurePixels, photoIssues } from '/quality.js';
+import { audioAccept, detectAudioType } from '/audio.js';
 import { copy } from './copy.js';
 
 const app = document.querySelector('#app');
@@ -172,8 +173,8 @@ function handoffView() {
 }
 
 function render() {
-  document.documentElement.lang = lang;
   const previousSegmentScroll = app.querySelector('.section-nav')?.scrollLeft ?? 0;
+  document.documentElement.lang = lang;
   const options = visits.map(row => '<option value="' + row.id + '" ' + (current?.id === row.id && !fresh ? 'selected' : '') + '>' +
     esc(row.id === 'demo' ? t('demo') : visitName(row)) + '</option>').join('');
   top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="demo"><span class="mark" aria-hidden="true">◇</span>' +
@@ -196,7 +197,6 @@ function render() {
         '" aria-current="' + (view === tab ? 'page' : 'false') + '">' + t(tab) + '</button>').join('') + '</nav>' +
       (view === 'capture' ? captureView() : view === 'plan' ? planView() : handoffView()) + '</div>';
   }
-  app.setAttribute('aria-busy', String(pending));
   const segmentNav = app.querySelector('.section-nav');
   const activeSegment = segmentNav?.querySelector('[aria-current="step"]');
   if (activeSegment && segmentNav.scrollWidth > segmentNav.clientWidth) {
@@ -207,6 +207,7 @@ function render() {
     if (active.left < left) segmentNav.scrollLeft += Math.floor(active.left - left);
     else if (active.right > right) segmentNav.scrollLeft += Math.ceil(active.right - right);
   }
+  app.setAttribute('aria-busy', String(pending));
 }
 
 async function load(id) {
@@ -313,8 +314,12 @@ function uploadPhoto(file, slot) {
 
 function uploadAudio(file, id) {
   return work(async () => {
+    const filename = file.name ?? '';
+    const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const mime = detectAudioType(bytes, file.type, filename);
+    if (!mime) throw new Error('invalid_audio');
     message(t('processing'));
-    current = await api(base(id) + '/memo?' + new URLSearchParams({ mime: file.type, lang }), { method: 'POST', bytes: file });
+    current = await api(base(id) + '/memo?' + new URLSearchParams({ mime, filename, lang }), { method: 'POST', bytes: file });
     message(current.audio.status === 'gradium' ? t('saved') : t('speechFallback'));
   });
 }
@@ -385,7 +390,7 @@ document.addEventListener('click', event => {
   }
   if (action === 'roof-fallback') work(async () => { current = await api(base() + '/roof-fallback', { method: 'POST' }); });
   if (action === 'record') toggleRecording();
-  if (action === 'pick-audio' && consent && !recorder) filePicker('audio/*', { onFile: file => uploadAudio(file, current.id) });
+  if (action === 'pick-audio' && consent && !recorder) filePicker(audioAccept, { onFile: file => uploadAudio(file, current.id) });
   if (action === 'pick-plan') filePicker('image/*', { onFile: file => work(async () => {
     current = await api(base() + '/plan', { method: 'POST', bytes: file });
   }) });
