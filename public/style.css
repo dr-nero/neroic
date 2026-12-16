@@ -96,3 +96,11 @@ html,body{height:100%}body{height:100dvh;overflow:hidden;display:flex;flex-direc
 @media(max-width:850px){.status{padding:5px 8px;gap:7px;font-size:.78rem}.progress{min-width:58px}.alert b{display:none}.ready{padding:6px 8px}}
 .pins polyline{fill:none;stroke:#c2562a;stroke-width:2.5px;stroke-dasharray:7 5}
 .claim{color:#7a3214}.claim b{font-weight:750}
+.steps-opt{margin:auto 0 0;padding:10px 6px 2px;border-top:1px dashed var(--line);font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.step.extra .tick{border-style:dashed}.step.extra{opacity:.85}
+.heard .actions{margin-top:2px}
+.export-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.export-head .actions{margin:0}
+.tiles{display:flex;gap:6px;flex-wrap:wrap}.tile{display:grid;padding:5px 10px;border:1px solid var(--line);border-radius:9px;background:#f4f7ec;min-width:62px}
+.tile strong{font-size:1.02rem}.tile span{font-size:.68rem;color:var(--muted)}.tile.warn{background:#fff0dd;border-color:#e4c4a8;color:#7a3214}
+.segment .step-title{display:grid}.segment small{font-weight:600}
+@media(max-width:850px){.tile{padding:3px 7px;min-width:0}.tile strong{font-size:.9rem}.segment small{display:none}.steps-opt{margin-top:8px}}

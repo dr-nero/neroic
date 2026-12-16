@@ -8,7 +8,7 @@ const app = document.querySelector('#app');
 const top = document.querySelector('#top');
 const notice = document.querySelector('#notice');
 let lang = localStorage.getItem('lang') === 'de' ? 'de' : 'en';
-let current, visits = [], evaluation, step = 'memo', slotId, photoSel, reviewField, segment = '1.1', fresh = false, drawer = false, expanded;
+let current, visits = [], evaluation, step = 'review', slotId, photoSel, reviewField, segment = '1.1', fresh = false, drawer = false, expanded;
 let stream, recorder, liveText = '', liveMark = 0, followTimer, guide = true, camera, recordingTimer, consent = false;
 let pending = false, toastTimer;
 const t = key => copy[key]?.[lang === 'de' ? 1 : 0] ?? copy.unavailable[lang === 'de' ? 1 : 0];
@@ -91,9 +91,7 @@ function rooms() {
     name: current.route.find(room => room.type === type)?.name ?? label(roomTypes[type]), slots: slots.filter(slot => slot.room === type) }));
 }
 function steps() {
-  const list = [{ id: 'plan', title: t('plan'), state: current.route.length ? 'done' : 'todo', sub: t('optional') },
-    { id: 'memo', title: t('memo'), state: current.transcript.trim() ? 'done' : 'todo' },
-    ...rooms().map(room => {
+  const list = [...rooms().map(room => {
       const states = room.slots.map(slotState);
       const open = states.filter(state => state === 'flag').length;
       const taken = states.filter(state => state !== 'todo').length;
@@ -121,8 +119,7 @@ function go(id, target = {}) {
 // Opens the visit on the first thing that still needs the installer.
 function focus() {
   const list = steps();
-  if (!current.photos.length && !current.transcript.trim()) return go(current.route.length ? 'memo' : 'plan');
-  go((list.find(row => row.open) ?? (current.transcript.trim() ? list.at(-1) : list[1])).id);
+  go((list.find(row => row.open) ?? (current.photos.length ? list.at(-1) : list[0])).id);
 }
 function nextTarget() {
   const list = steps();
@@ -195,7 +192,7 @@ function heard(visit) {
     message(t('noted') + ' ' + label(field.title) + (said ? ' · ' + said : ''));
     if (guide && !camera && step !== 'review') {
       if (field.slot) go('room:' + field.room, { slot: field.slot });
-      else go('memo');
+      else go('room:' + field.room);
       drawer = false;
     }
   }
@@ -271,16 +268,41 @@ function roomView(type) {
     fields.filter(field => field.slot === slot.id).map(fieldLine).join('') + '</aside></div>');
 }
 
+const clipPlayer = new Audio();
+let clipEnd = 0;
+clipPlayer.addEventListener('timeupdate', () => { if (clipPlayer.currentTime >= clipEnd) clipPlayer.pause(); });
+function playClip({ file, start, end }) {
+  const play = () => { clipPlayer.currentTime = Number(start); clipEnd = Number(end); clipPlayer.play().catch(() => message(t('noAudio'))); };
+  if (clipPlayer.dataset.file === file && clipPlayer.readyState) return play();
+  clipPlayer.dataset.file = file;
+  clipPlayer.src = media(file);
+  clipPlayer.addEventListener('loadedmetadata', play, { once: true });
+}
+const fieldStep = field => {
+  const room = rooms().find(row => row.type === field.room);
+  const slot = slots.find(row => row.id === field.slot);
+  return { step: 'room:' + field.room, slot: slot?.id, title: room.name + (slot ? ' · ' + label(slot.title) : '') };
+};
+
+// Lives behind the record button: the full transcript and every statement the copilot took from it, tied to its visit step.
 function memoView() {
-  const heard = fields.filter(field => current.survey.items[field.id].evidence.some(row => row.source === 'transcript'));
+  const heard = fields.flatMap(field => current.survey.items[field.id].evidence.filter(row => row.source === 'transcript').map(row => ({ field, row })));
   return '<div class="split"><div class="pane"><label class="consent"><span><input type="checkbox" id="consent" ' + (consent ? 'checked' : '') + '> ' +
-    t('consent') + '</span></label><div class="actions">' +
-    btn('pick-audio', t('audioUpload'), 'outline', consent ? '' : 'disabled') + '</div>' +
+    t('consent') + '</span></label><div class="actions">' + btn('record', recorder ? '■ ' + t('stop') : '● ' + t('record'), recorder ? 'dark' : '', consent || recorder ? '' : 'disabled') +
+    btn('pick-audio', t('audioUpload'), 'outline', consent && !recorder ? '' : 'disabled') + '</div>' +
     (current.audio ? '<audio controls src="' + media('memo.audio?v=' + (current.audio.updatedAt ?? '1')) + '"></audio>' : '') +
     (current.audio?.status === 'manual_required' ? '<p class="notice">' + t(current.audio.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback') + '</p>' : '') +
-    '<form class="grow" data-form="notes"><label class="grow">' + t('notes') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
+    '<form class="grow" data-form="notes"><label class="grow">' + t('transcriptFull') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
     '</textarea></label><div>' + '<button class="action outline">' + t('save') + '</button></div></form></div><aside class="pane evidence-pane"><h3>' +
-    t('heard') + '</h3>' + (heard.length ? heard.map(fieldLine).join('') : '<p class="muted">' + t('noEvidence') + '</p>') + '</aside></div>';
+    t('heard') + ' · ' + heard.length + '</h3>' + (heard.length ? heard.map(({ field, row }) => {
+      const item = current.survey.items[field.id];
+      const target = fieldStep(field);
+      return '<div class="field-row heard"><div class="row"><h3>' + esc(label(field.title)) + '</h3><span class="pill ' + (item.status === 'conflict' ? 'warn' : '') +
+        '">' + esc(row.value ?? item.value ?? '') + (item.status === 'conflict' ? ' · ⚠' : '') + '</span></div><p class="evidence">“' + esc(row.quote) + '”</p><div class="actions">' +
+        (row.audio ? btn('play-clip', '▶ ' + Math.max(1, Math.round(row.audio.end - row.audio.start)) + ' s', 'outline mini',
+          'data-file="' + row.audio.file + '" data-start="' + row.audio.start + '" data-end="' + row.audio.end + '"') : '') +
+        btn('step', '→ ' + target.title, 'ghost mini', 'data-step="' + target.step + '"' + (target.slot ? ' data-slot="' + target.slot + '"' : '')) + '</div></div>';
+    }).join('') : '<p class="muted">' + t('noEvidence') + '</p>') + '</aside></div>';
 }
 
 function reviewView() {
@@ -326,16 +348,26 @@ function planView() {
 
 function handoffView() {
   const open = unresolved();
-  return '<div class="row wrap"><span class="pill ' + (open ? 'warn' : '') + '">' + (open ? open + ' · ' + t('openBeforeExport') : '✓ ' + t('readyExport')) +
-    '</span>' + (isSample(current.id) && evaluation ? '<span class="pill" title="' + t('benchmarkScope') + '">' + t('benchmark') + ' · ' +
-      evaluation.fields.correct + '/' + evaluation.fields.total + '</span>' : '') + '<div class="actions"><a class="action" href="' +
+  const items = current.survey.items;
+  const tile = (value, name, warn) => '<div class="tile ' + (warn ? 'warn' : '') + '"><strong>' + value + '</strong><span>' + name + '</span></div>';
+  const decided = fields.filter(field => items[field.id].status === 'resolved' || items[field.id].manual).length;
+  return '<div class="export-head"><div class="tiles">' +
+    tile(fields.filter(field => items[field.id].value).length + '/' + fields.length, t('tileFields')) +
+    tile(current.photos.filter(usable).length + '/' + current.photos.length, t('tilePhotos')) +
+    tile(current.transcript.trim() ? '✓' : '–', t('memo')) + tile(current.plan ? '✓' : '–', t('plan')) +
+    tile(decided, t('tileDecisions')) + tile(open, t('unresolved'), open) +
+    (isSample(current.id) && evaluation ? '<div class="tile" title="' + t('benchmarkScope') + '"><strong>' + evaluation.fields.correct + '/' + evaluation.fields.total +
+      '</strong><span>' + t('benchmark') + '</span></div>' : '') + '</div><div class="actions"><a class="action" href="' +
     base() + '/export?format=zip">' + t('export') + '</a><a class="action outline" href="' + base() + '/export">' + t('json') +
-    '</a></div></div><p class="muted">' + t('handoffNote') + '</p><div class="split handoff"><nav class="pane section-nav" aria-label="' + t('handoff') + '">' +
+    '</a></div></div><p class="' + (open ? 'notice' : 'muted') + '">' + (open ? open + ' ' + t('openBeforeExport') + '. ' : '') + t('handoffNote') +
+    '</p><div class="split handoff"><nav class="pane section-nav" aria-label="' + t('handoff') + '">' +
     segments.map(([id, ...names]) => {
       const rows = fields.filter(field => field.segment === id);
-      const bad = rows.filter(field => current.survey.items[field.id].status === 'conflict' || (field.required && !current.survey.items[field.id].value)).length;
+      const bad = rows.filter(field => items[field.id].status === 'conflict' || (field.required && !items[field.id].value)).length;
+      const shots = slots.filter(slot => slot.segment === id).reduce((sum, slot) => sum + slotPhotos(slot.id).length, 0);
       return '<button type="button" class="segment ' + (id === segment ? 'active' : '') + '" data-action="segment" data-segment="' + id +
-        '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span>' + esc(label(names)) +
+        '" aria-current="' + (id === segment ? 'step' : 'false') + '"><span class="segment-id">' + id + '</span><span class="step-title">' + esc(label(names)) +
+        '<small>' + rows.filter(field => items[field.id].value).length + '/' + rows.length + ' ' + t('tileFields') + ' · ' + shots + ' ' + t('photosWord') + '</small></span>' +
         (bad ? ' <span class="dot">' + bad + '</span>' : '') + '</button>';
     }).join('') + '</nav><div class="pane evidence-pane">' +
     (fields.filter(field => field.segment === segment).map(fieldLine).join('') || '') +
@@ -366,7 +398,7 @@ function render() {
       '<div class="actions"><button class="action">' + t('create') + '</button>' + btn('demo', t('demo'), 'outline') + '</div></form><div class="tools">' + tools + '</div></section></div>';
   } else {
     const list = steps();
-    const index = Math.max(0, list.findIndex(row => row.id === step));
+    const index = list.findIndex(row => row.id === step);
     const open = unresolved(list);
     const next = nextTarget();
     const kid = (row, target, state, title, active) => '<button type="button" role="treeitem" class="kid ' + state + (active ? ' active' : '') +
@@ -386,9 +418,11 @@ function render() {
           '"><span class="tick">' + icons[row.state] + '</span><span class="step-title">' + esc(row.title) + (row.sub ? '<small>' + row.sub + '</small>' : '') +
           '</span>' + (row.open ? '<span class="dot">' + row.open + '</span>' : '') + (rows.length ? '<span class="caret">' + (row.id === expanded ? '▾' : '▸') + '</span>' : '') +
           '</button>' + (rows.length && row.id === expanded ? '<div class="kids" role="group">' + rows.join('') + '</div>' : '');
-      }).join('') + (drawer ? '</nav><button type="button" class="backdrop" data-action="menu" aria-label="' + t('close') + '"></button>' : '</nav>') +
-      '<section class="panel stage"><header class="stage-head"><div><p class="eyebrow">' + t('stepWord') + ' ' + (index + 1) +
-      '/' + list.length + '</p><h2>' + esc(list[index].title) + '</h2></div>' +
+      }).join('') + '<p class="steps-opt">' + t('optional') + '</p><button type="button" role="treeitem" class="step extra ' + (step === 'plan' ? 'active' : '') +
+        '" data-action="step" data-step="plan"><span class="tick">' + (current.route.length ? '✓' : '+') + '</span><span class="step-title">' + t('plan') +
+        '<small>' + t(current.route.length ? 'planOn' : 'planOff') + '</small></span></button>' + (drawer ? '</nav><button type="button" class="backdrop" data-action="menu" aria-label="' + t('close') + '"></button>' : '</nav>') +
+      '<section class="panel stage"><header class="stage-head"><div><p class="eyebrow">' + (index < 0 ? t(step === 'plan' ? 'optional' : 'memoEyebrow')
+        : t('stepWord') + ' ' + (index + 1) + '/' + list.length) + '</p><h2>' + esc(index < 0 ? t(step) : list[index].title) + '</h2></div>' +
       (next ? btn('next', t('nextStep') + ': ' + next.title + ' →', 'dark next') : '') + '</header>' +
       (step === 'plan' ? planView() : step === 'memo' ? memoView() : step === 'review' ? reviewView() : step === 'handoff' ? handoffView()
         : roomView(step.slice(5))) + '</section></div>';
@@ -640,11 +674,10 @@ document.addEventListener('click', event => {
   }
   if (action === 'roof-fallback') work(async () => { current = await api(base() + '/roof-fallback', { method: 'POST' }); });
   if (action === 'record') {
-    if (recorder || consent) toggleRecording();
-    else dialog('<h3>' + t('memo') + '</h3><p>' + t('consentAsk') + '</p><div class="actions">' + btn('consent-record', '● ' + t('consentYes')) +
-      btn('close-modal', t('close'), 'outline') + '</div>');
+    if (recorder || (consent && step === 'memo')) toggleRecording();
+    else { go('memo'); drawer = false; render(); }
   }
-  if (action === 'consent-record') { control.closest('dialog').close(); consent = true; toggleRecording(); }
+  if (action === 'play-clip') playClip(control.dataset);
   if (action === 'pick-audio' && consent && !recorder) filePicker(audioAccept, { onFile: file => uploadAudio(file, current.id) });
   if (action === 'pick-plan') filePicker('image/*', { onFile: file => work(async () => {
     current = await api(base() + '/plan', { method: 'POST', bytes: file });
@@ -670,8 +703,7 @@ document.addEventListener('change', event => {
   }
   if (event.target.id === 'consent') {
     consent = event.target.checked;
-    const upload = document.querySelector('[data-action=pick-audio]');
-    if (upload) upload.disabled = !consent;
+    for (const node of app.querySelectorAll('[data-action=pick-audio],[data-action=record]')) node.disabled = !consent;
   }
 });
 

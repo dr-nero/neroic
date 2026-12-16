@@ -79,6 +79,24 @@ export async function processedImage(bytes, scale) {
   }
 }
 
+// Pairs a transcript quote with the stretch of recorded audio it was spoken in.
+const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+function clipFor(visit, quote) {
+  const needle = plain(quote || '');
+  if (needle.length < 4) return null;
+  for (const recording of visit.recordings ?? []) {
+    let text = '';
+    const owner = [];
+    recording.words.forEach(([word], index) => { for (const char of plain(word)) { text += char; owner.push(index); } });
+    const at = text.indexOf(needle);
+    if (at < 0) continue;
+    const last = owner[at + needle.length - 1];
+    return { file: 'memo-' + recording.id + '.wav', start: Math.max(0, recording.words[owner[at]][1] - .4),
+      end: Math.min(recording.duration, (recording.words[last + 1]?.[1] ?? recording.duration) + .4) };
+  }
+  return null;
+}
+
 async function present(visit) {
   if (provider.pending?.(visit)) {
     visit = await update(visit.id, async draft => {
@@ -88,6 +106,11 @@ async function present(visit) {
   const survey = await provider.extract(visit);
   if (visit.roofFallback && !visit.photos.some(photo => photo.slot === 'roof_overview' && usablePhoto(photo))) {
     survey.flags.push({ code: 'roof_manual_followup', slotId: 'roof_overview' });
+  }
+  if (visit.recordings?.length) {
+    for (const item of Object.values(survey.items)) {
+      for (const row of item.evidence) if (row.source === 'transcript') row.audio = clipFor(visit, row.quote);
+    }
   }
   return { ...visit, survey, route: rankRooms(visit.rooms) };
 }
@@ -117,6 +140,7 @@ export async function buildExport(visit) {
     })),
     transcript: view.transcript ? { text: view.transcript, source: view.transcriptSource } : null,
     memo: view.audio ? { path: 'reference/memo.audio', mime: view.audio.type } : null,
+    recordings: (view.recordings ?? []).map(row => ({ path: 'reference/memo-' + row.id + '.wav', seconds: row.duration })),
     roofReference: view.roofFallback ? { ...view.roofFallback, path: 'reference/roof-mock.svg' } : null,
     blueprint: view.plan ? { path: 'reference/blueprint.jpg', route: view.route } : null,
     conflicts: fields.filter(field => view.survey.items[field.id].status).map(field => {
@@ -167,6 +191,7 @@ app.get('/api/visits/:id/media/:name', async (req, res) => {
   const name = req.params.name;
   if (name === 'blueprint.jpg' && visit.plan) return res.sendFile(path.join(folder(visit.id), name));
   if (name === 'roof-mock.svg' && visit.roofFallback) return res.type('svg').send(illustration('satellite'));
+  if (visit.recordings?.some(row => name === 'memo-' + row.id + '.wav')) return res.type('audio/wav').sendFile(path.join(folder(visit.id), name));
   if (name === 'memo.audio' && visit.audio) return res.type(visit.audio.type).sendFile(path.join(folder(visit.id), name));
   if (!visit.photos.some(photo => name === photo.id + '.jpg')) fail(404, 'media_not_found');
   res.sendFile(path.join(folder(visit.id), name));
@@ -274,6 +299,7 @@ app.get('/api/visits/:id/export', async (req, res) => {
   for (const photo of visit.photos) archive['photos/' + photo.id + '.jpg'] = await readFile(path.join(folder(visit.id), photo.id + '.jpg'));
   if (visit.roofFallback) archive['reference/roof-mock.svg'] = strToU8(illustration('satellite'));
   if (visit.plan) archive['reference/blueprint.jpg'] = await readFile(path.join(folder(visit.id), 'blueprint.jpg'));
+  for (const row of visit.recordings ?? []) archive['reference/memo-' + row.id + '.wav'] = await readFile(path.join(folder(visit.id), 'memo-' + row.id + '.wav'));
   if (visit.audio) archive['reference/memo.audio'] = await readFile(path.join(folder(visit.id), 'memo.audio'));
   res.attachment('reonic-survey.zip').send(Buffer.from(zipSync(archive, { level: 0 })));
 });
@@ -367,7 +393,7 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
     catch { socket.destroy(); return; }
     sockets.handleUpgrade(req, socket, head, client => {
       const lang = language(url.searchParams.get('lang'));
-      const chunks = [], words = [], waiting = [];
+      const chunks = [], words = [], marks = [], waiting = [];
       let bytes = 0, stopping = false, finished = false, timer, checkTimer, busy = false, dirty = false;
       const memo = text => [base, text].filter(Boolean).join('\n').slice(0, 12_000);
       const upstream = key ? connect() : null;
@@ -403,6 +429,11 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
           console.log('live memo:', result.source, 'streamed_words=' + words.length, 'pcm_bytes=' + bytes);
           await update(id, async draft => {
             await writeFile(path.join(folder(draft.id), 'memo.audio'), wav);
+            if (marks.length) {
+              const clip = Date.now().toString(36);
+              await writeFile(path.join(folder(draft.id), 'memo-' + clip + '.wav'), wav);
+              draft.recordings = [...(draft.recordings ?? []), { id: clip, duration: bytes / 48_000, words: marks }].slice(-20);
+            }
             draft.audio = { type: 'audio/wav', status: result.source, reason: result.reason ?? null, updatedAt: Date.now() };
             if (result.text) {
               draft.transcript = memo(result.text);
@@ -432,6 +463,7 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
         try { message = JSON.parse(raw); } catch { return; }
         if (message.type === 'text' && message.text) {
           words.push(message.text);
+          marks.push([message.text, Number(message.start_s) || 0]);
           tell({ type: 'text', text: message.text });
           clearTimeout(checkTimer);
           checkTimer = setTimeout(checkpoint, /[.!?]$/.test(message.text) ? 250 : 2500);
