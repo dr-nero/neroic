@@ -1,0 +1,324 @@
+Oh, that's service. Thank you very much.
+Sure. Milk? Sugar?
+No, black is perfect, thanks.
+Mm. Wow. Okay, that's really good coffee. What beans are these?
+Huh?
+The beans, what are you using?
+Oh. That's from a tiny little roastery, a friend of ours swears by them, so we ordered a whole sack. Fifty kilos, I think.
+Fifty kilos? Okay. Really good, though.
+So, um, quick word on what we're doing today.
+Mm-hmm.
+First we figure out what size you'd actually need here, and whether it's even doable in this house.
+And if it is, then the question is when you'd be ready to install.
+Honestly, as soon as possible. The old boiler is really struggling.
+Okay. Good to know. I'm the team lead for this area, my team does, uh, around a thousand, twelve hundred heat pumps a year.
+Okay.
+And we do these group installations, seventy to a hundred heat pumps in one area within a few weeks.
+Mm-hmm.
+And around here, right now, twelve financings fell through. The banks said no.
+Financing isn't an issue for us.
+No, no, all good. Just, seven of those slots are already gone this week, so there are a few left. That's all.
+Okay.
+Right. Let me just get this thing connected to the internet.
+There we go. So. Is it just the heat pump, or are you also thinking about PV?
+Well, I actually thought it would be smarter to do the hot water with, um, not photovoltaics, the other one. Solar thermal.
+You don't need that.
+No, no. If you're putting in a heat pump, solar thermal doesn't really make sense anymore. Then you're much better off with PV on the roof.
+Okay.
+Hm. But the feed-in tariff, that's going away next year anyway, isn't it?
+Exactly. And the seven cents, that's a joke anyway.
+It's absurd. Show me anybody who produces a kilowatt hour for seven cents.
+Whatever. Politics. Don't get me started.
+Ha. Okay. Can I put your mobile number in here?
+Yes, the one from the form.
+And email, same as on the enquiry?
+Same one. That address is ancient, I've had it for twenty-five years.
+Okay. Do you know your current electricity consumption?
+Electricity? That's not interesting, is it?
+It is, actually. With a heat pump you're entitled to a dynamic tariff, you buy straight from the exchange, and the system runs the heat pump when it's cheap.
+We talked about that on the phone already. I don't really want that.
+Why not?
+Because I have it at the company. Dynamic tariff. Sometimes it's thirteen cents, but then all the extra charges come on top, I end up at twenty-six, twenty-seven, and when it goes wrong I've paid a euro per kilowatt hour.
+No, honestly. Not here. I don't want to be watching the stock market to heat my house.
+Okay. Fair enough. What do you pay per kilowatt hour now?
+Thirty-seven cents, I think. Comes to about a thousand euros a year, we don't use much power.
+Thirty-seven, a thousand euros, so roughly twenty-seven hundred kilowatt hours.
+Something like that, yes.
+And gas? Do you have a gas bill handy?
+That's why I got it out. Here. Forty-six thousand kilowatt hours last year.
+Forty-six thousand. Okay, that's quite a bit.
+It is. But we also cook with gas. And we cook a lot.
+Every day?
+Almost every day, yeah.
+Then cooking is maybe five, six, seven thousand of that. Let's say forty thousand for heating and hot water.
+Mm-hmm. And in money, that's a bit over five and a half thousand. Gross.
+So with the heat pump, one kilowatt hour of electricity makes about four of heat. Forty thousand of heat is ten thousand of electricity, at twenty-three cents that's twenty-three hundred.
+Twenty-three cents only if I take your dynamic tariff.
+Fair. I always calculate conservatively anyway. Ballpark you'd save over three thousand a year.
+Ballpark. Okay.
+So, the building. Only radiators here, right? No underfloor heating?
+Only radiators.
+Year of construction?
+Fifties, I think. Fifty-eight, fifty-nine.
+Fifty-nine. Living space?
+Two hundred fifty square metres. Plus the basement, that's about a hundred.
+Is the basement heated?
+No.
+How many floors?
+Three. Three plus the basement.
+Ceilings, two forty-five or so?
+Hm, not that high. Not that low either.
+May I?
+Two fifty-four. Okay.
+And the attic, is that heated?
+Barely. There are radiators up there, but we only keep it from freezing. Bedrooms and so on, we don't really heat up there.
+How warm do you like it? Twenty, twenty-one, or more like eighteen, nineteen?
+Down here we like it warm. Not twenty-five, but twenty-one, twenty-two. Problem is, the gas boiler doesn't manage to get the house properly warm.
+Oh, really?
+It was a bit undersized from the start. We have the tiled stove in the living room as well, wood, that helps.
+Okay. Detached house. Walls, not insulated?
+No, the walls aren't insulated.
+Roof?
+Roof is insulated. It's a timber roof, insulation on top of the rafters. Fourteen or sixteen centimetres, something like that. We did that when we bought the place, redid the whole roof.
+Basement ceiling?
+That's insulated too, from below. Twelve centimetres, I think. An energy advisor recommended it at some point.
+Windows?
+Wooden windows. Double glazed.
+Okay.
+So. Roughly we'd need seventeen point eight kilowatts. That means either a sixteen or a nineteen kilowatt unit, and I'll calculate with the nineteen.
+Mm-hmm.
+This is a rough number, maybe ninety-five percent. If you go ahead, we do a full heat load calculation. Every room, every radiator, every window, the whole house scanned once.
+Okay.
+Because the heat pump can't be too small,
+Or too big.
+Exactly. And no chimney sweep afterwards. Maintenance is basically once a year you take the filter out, clean it, put it back in. Done.
+Sounds good.
+Shall we have a look at the boiler room?
+Sure, it's downstairs. Mind your head on the stairs.
+Oh yeah. It is low down here.
+Told you.
+Let me measure the way down. Stairs are fine, about eighty-five wide.
+The door at the bottom here, that's the tight spot. Seventy-two wide, and, um, one ninety-two high at the frame.
+Is that a problem?
+No, the indoor parts are fine, the tank we can tip a bit. And the room itself, ceiling is
+two oh two.
+Mm.
+That's the thing. A normal buffer tank needs about two ten to stand up, so here we'd need a special, lower tank. There's a small surcharge on that.
+How much?
+Seven hundred fifteen.
+Okay.
+So, this is the old boiler. Let me get a picture of the whole thing.
+And the nameplate, where's the nameplate, behind this flap?
+On the side, I think. Yeah, there.
+Okay, got it. Vaillant, two thousand four, twenty-four kilowatts. Yeah, for two fifty square metres with those walls that's on the small side.
+And the hot water comes from this tank here?
+Yes, the boiler heats it. That's a hundred and sixty litres, I think.
+For both bathrooms?
+For everything down here and the first floor. Up in the attic there's a little shower room, that has its own electric thing on the wall. Instantaneous heater.
+Ah, okay. Do you use that much?
+Only when we have guests up there.
+And with two of you, the hundred sixty litres are enough?
+Mostly. When there are visitors it runs out sometimes.
+Then with the new system the hot water goes into a hybrid tank, that's buffer and hot water in one. That'll be plenty.
+Mm-hmm.
+And the gas stays for the cooker?
+Well, yes. The cooker we'd like to keep.
+Then the gas connection stays, only the boiler goes. That's fine, just good to know.
+So, the new indoor unit would go right here, where the boiler is now. Let me take a photo of the spot.
+And where do the pipes go out?
+Through this wall. That's the garden side, right?
+Yes, behind there is the garden.
+Then we drill the core hole about here, above the window. I'll take a picture of that from inside.
+How big is that hole?
+About fifteen centimetres. Sealed airtight afterwards, you won't see much.
+From here to where the unit stands outside, that's maybe seven metres of pipe. That's included. If it gets longer, it's a hundred euros net per extra metre.
+Okay.
+Where's your meter cabinet?
+Out here in the hallway. Under the basement stairs.
+Can I open it?
+Go ahead.
+Oh. That's an old one. I'll photograph it open.
+Hang on, the light's reflecting off the cover. Let me take that again.
+That's from back when it was a three-family house.
+Three-family?
+It used to be three flats. When we bought it we turned it into one house. That's why there are three meter slots.
+So it's a single-family house now.
+Yes. Just us.
+And how many meters are active?
+Just the one.
+Hm. This one here is running, though.
+Ah. Right, that's the attic. That used to be the top flat, it's guest rooms now, but it's still on its own meter. Forgot about that. It hardly uses anything.
+Okay, so two active meters. Then we'd merge those into one. Let me read the numbers. This is the main one.
+One E S Y, one one six one, two zero four nine three seven.
+Mm-hmm.
+Display says one point eight point zero, thirty-seven thousand nine hundred six. Photo, so the number and the reading are both on there.
+No two point eight point zero, obviously, nothing fed in yet.
+And the attic one. One E M H, zero zero one five, eight eight two three zero six.
+Honestly, this whole cabinet has to go. No room for the PV, old fuses, it won't get past the grid operator. We'd put in a completely new meter cabinet.
+What does that cost?
+Thirty-five hundred. And the grid operator swaps the meter for a two-way meter anyway, once the PV is on.
+Could the new one go somewhere else?
+If it doesn't bother you here, I'd keep it right here.
+Doesn't bother me.
+And the main fuse box, that's this grey one up here? I'll take a picture of that closed.
+One more thing. With a heat pump you get reduced grid fees, that's paragraph fourteen a. Two options. Module one is a flat discount on the bill, module two is a reduced rate, but that needs its own meter.
+What's simpler?
+Module one. Runs over the normal meter.
+Then module one. I don't want yet another meter in there.
+Okay. Then no separate meter for the heat pump. Noted.
+Let's go outside.
+So this is the wall behind the boiler room.
+Yes, that's the boiler room window there.
+Then the hole comes out here. Let me get that from this side as well.
+And the unit, I'd put it right there.
+Where the rhubarb is.
+Ha, yes. Where the rhubarb is. We could also do a wall bracket, but on the ground is better. Quieter.
+The rhubarb is my wife's. We'll see about that.
+I'll take a picture with a bit of the surroundings so the planners see it.
+How far is the neighbour?
+The house over there? Not that close.
+Let me pace it.
+About fourteen metres to their house.
+Is the noise going to be an issue?
+No. It's about as loud as a fridge. At fourteen metres they won't hear a thing.
+We'd pour a small foundation here. Ground is level, that's good.
+Look, a lizard.
+Sorry?
+Lizard. There, in the light well. Just ran behind the pot.
+If we do PV, the scaffolding goes along the eaves. This side and the other side.
+On this side there's the hedge.
+Between wall and hedge, one fifty. That's enough. I'll photograph it for the scaffolders.
+And the other side is the terrace?
+Yes, paving.
+They can stand on that, no problem. Picture of that too.
+Shall we fly? I'll get the drone from the car.
+Sure, I'll come.
+Okay, she's going up.
+Do you need a licence for that?
+You do, yeah, a small one. And you can't fly as far as you used to.
+Cool, though.
+So, east-west, like I thought. Dormers on both sides, and the antenna there in the middle.
+Yeah, the antenna. Can that be moved?
+Not that easy. There's a skylight right next to it, that's where you climb out to adjust it, right?
+Yes, exactly.
+Then we plan around it.
+Oh, wait, that's your house? I planned it on the neighbour's roof.
+Ha.
+Doesn't matter. Good thing we're flying.
+Okay, I've got pictures of both roof sides. The garage roof we leave out, and the dormer faces.
+Pitch. Earlier I said about twenty-five, didn't I?
+You said it looked pretty flat.
+The drone says twenty-eight degrees. So a bit steeper than I thought. Fine either way.
+And the tiles, are those a problem? They're beaver tails, I think.
+No, those aren't beaver tails. Beaver tails are the flat ones with the round end. These are concrete, Frankfurt pan tiles. Very common, easy to work with.
+Ah. Okay.
+Do you have a spare one lying around?
+In the garage. There's a little stack.
+Let me get a close-up of one later.
+Okay. Landing.
+Can I just take one of these for a second? Close-up on the ground here. Thanks.
+What's beeping? Ah, the drone isn't properly off.
+Can I get you something? Water? Apple spritzer?
+Water would be great, thanks. It's hot today.
+So. On the roof we get twenty-four modules, four hundred fifty watts each, that's ten point eight kilowatt peak. East and west.
+Mm-hmm.
+That needs about fifty square metres. We have that easily.
+I don't need the whole roof covered. Ten, eleven is plenty for us.
+That's what I'd recommend anyway. These are glass-glass modules, newest generation. Ten, fifteen percent more yield than the old glass-foil ones.
+I have two big systems at the company, I know a bit about it.
+Oh, okay. So nothing on this roof yet? No balcony module either?
+No, nothing here. Only at the company.
+How big are those?
+Seventeen and eighty-three kilowatt peak. The first one was way too expensive. The second one paid for itself in seven years.
+And a battery, you'd want one?
+Yes. Definitely.
+Ten kilowatt hours. And there's backup included, island mode. If the grid goes down in the street, you still have power in the house.
+That's important to me. That is actually important.
+And the energy manager is included. It pushes the solar surplus into the heat pump and the battery, heats up the tank when the sun's out.
+That, yes. That makes sense. Just not the stock exchange tariff.
+Understood. Electric car planned?
+No, I don't think so. I ride my e-bike everywhere.
+Wallbox, no?
+No. Then you'd have to run a cable over to the garage. Not now.
+Hello! Sorry, I'm late.
+Hello, no problem at all. Nice to meet you.
+Somebody has to work when the husband has a day off.
+We've already walked around, flown the drone, looked at everything. I'll quickly show you.
+Okay.
+The outdoor unit would go here, in the garden.
+Where the rhubarb is?
+I told him.
+Well. Something has to die. The rhubarb moves.
+We'll be gentle with it.
+And the noise?
+Like a fridge.
+So, let me tell you what it costs. Heat pump, nineteen kilowatts, turnkey, fifty-two thousand five hundred sixty.
+With everything?
+Everything. Removing the old boiler, the foundation, core hole, the hybrid tank, the electrics, connecting the heating circuits. Refrigerant is R290, natural.
+Mm-hmm.
+Plus the meter cabinet, thirty-five hundred, plus the seven fifteen for the low tank. And the PV with the battery and the scaffolding is twenty-two five.
+So where does that leave us?
+Before subsidy, around seventy-nine. For the heat pump we still get a subsidy of twelve thousand eight hundred eighty.
+You said it was more a while ago?
+Four weeks ago it was sixteen and a half. It drops every few months, by about twenty-five hundred.
+And because of the group installation I can give you a special price on the heat pump. Forty-nine two sixty-six instead of fifty-two five sixty. And the manufacturer gives you a thousand back on the PV if everything's from them.
+So all in, after subsidy, we're at around sixty-two thousand.
+Wow.
+Honestly, I'd hoped for forty.
+For the heat pump alone after subsidy, you'd get close. Not for everything.
+My brother had an offer made. He's at twenty-five thousand.
+When did he get that?
+Recently. He hasn't decided yet.
+And his house?
+Newer. Much better insulated, smaller.
+Then that's not really comparable. Your house needs nineteen kilowatts.
+I just feel like companies want three, four times what it costs them.
+I understand.
+Break-even for both together is around eleven years.
+With your three percent inflation.
+And without the CO2 price going up. That comes on top every year.
+If it really comes. The government changes, they're rewriting the heating law again, who knows. Too many factors.
+And keep in mind, around thirty percent of the heat pump's power comes from the roof. You'd be at about sixty percent self-sufficiency.
+In winter the PV makes basically nothing.
+Less, but not nothing, even with clouds you get
+A tenth. Ten kilowatt peak is ten kilowatt peak.
+Peter, does that matter right now?
+No. Fine.
+Let's just look at it properly at home.
+So. When do we install? That's the question.
+You won't get an answer from me today. Definitely not.
+Okay.
+I'm getting more offers. Sorry. That's just how I do it.
+No, I understand. It's only the slots, and the subsidy going down.
+When is your group installation?
+End of August, actually.
+That's too soon. Realistically, beginning of next year. So four, five, six months from now. Not before.
+Not before Christmas, anyway.
+For the PV that's a shame, because of the seven cents.
+Seven cents. Like I said, a joke.
+Okay, Mr. Becker. Then I'll send you the offer by email, today.
+Or Monday morning, no rush. It's Friday.
+And a second one, valid two months, with the special conditions.
+Good. With the profitability calculation and all the charts, I'll go through it in peace.
+Of course. Also, just so you know, another big solar company is going door to door in this street.
+Yes, we saw.
+I won't name names. Just if you compare, compare apples with apples. Real COP, not the one on paper.
+Oh, and the other house, ask him.
+Right. We have a rented house as well, four units, old oil heating.
+How old is the heating?
+Thirty years. Maybe twenty-eight, I don't know exactly. Six, seven thousand litres a year, three hundred eighty-five square metres.
+Then we might have to cascade, two units, and for rentals the subsidy is lower. If that ends up at eighty thousand just for the heat pump, I'd advise against it.
+Okay. That's honest.
+I'd have to look at it first.
+Last thing, for the grid operator registration later I need a date of birth. Yours?
+Mine is the
+The electricity contract is in my name.
+Oh, right. Then hers.
+Seventeenth of March, sixty-six.
+Seventeenth of March, nineteen sixty-six. Thanks.
+And there's a power of attorney for the grid operator, with your bank details on it. I'll send that with the offer, you fill it in and send it back.
+Fine.
+Okay. Then thank you both for your time, and the coffee.
+Have a nice weekend.
+You too. Bye.
+Bye.

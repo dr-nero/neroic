@@ -6,7 +6,7 @@ const app = document.querySelector('#app');
 const top = document.querySelector('#top');
 const notice = document.querySelector('#notice');
 let lang = localStorage.getItem('lang') === 'de' ? 'de' : 'en';
-let current, visits = [], view = 'capture', segment = '1.1', fresh = false;
+let current, visits = [], evaluation, view = 'capture', segment = '1.1', fresh = false;
 let stream, recorder, audioChunks = [], recordingVisit, recordingTimer, consent = false;
 let pending = false, toastTimer;
 const t = key => copy[key]?.[lang === 'de' ? 1 : 0] ?? copy.unavailable[lang === 'de' ? 1 : 0];
@@ -18,6 +18,8 @@ const segmentName = id => label(segments.find(row => row[0] === id).slice(1));
 const btn = (action, caption, cls = '', data = '') => '<button type="button" class="action ' + cls + '" data-action="' + action + '" ' + data + '>' + esc(caption) + '</button>';
 const issuesText = issues => issues.map(t).join(', ');
 const tabs = ['capture', 'plan', 'handoff'];
+const isSample = id => /^home-[1-3]$/.test(id);
+const visitName = row => isSample(row.id) ? t('sample') + ' ' + row.id.at(-1) : row.address;
 
 async function api(url, { method = 'GET', json, bytes } = {}) {
   const options = { method };
@@ -122,7 +124,10 @@ function captureView() {
     '<form data-form="notes"><label>' + t('notes') + '<textarea name="text" maxlength="12000">' + esc(current.transcript) +
     '</textarea></label><button class="action outline">' + t('save') + '</button></form></section><section class="panel"><h3>' +
     t('extracted') + '</h3>' + flagList() + '<div class="actions">' + btn('view', t('review'), 'dark full', 'data-view="handoff"') +
-    '</div></section></aside></div>';
+    '</div></section>' + (isSample(current.id) && evaluation ? '<section class="panel stack"><h3>' + t('benchmark') + '</h3><p>' +
+      evaluation.fields.correct + '/' + evaluation.fields.total + ' · ' + t('benchmarkFields') + '<br>' +
+      evaluation.photos.correct + '/' + evaluation.photos.total + ' · ' + t('benchmarkPhotos') + '</p><p class="muted">' +
+      t('benchmarkScope') + '</p></section>' : '') + '</aside></div>';
 }
 
 function planView() {
@@ -169,7 +174,7 @@ function handoffView() {
 function render() {
   document.documentElement.lang = lang;
   const options = visits.map(row => '<option value="' + row.id + '" ' + (current?.id === row.id && !fresh ? 'selected' : '') + '>' +
-    esc(row.id === 'demo' ? t('demo') : row.address) + '</option>').join('');
+    esc(row.id === 'demo' ? t('demo') : visitName(row)) + '</option>').join('');
   top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="demo"><span class="mark" aria-hidden="true">◇</span>' +
     '<span>Reonic <span class="product">' + t('product') + '</span></span></button><div class="top-actions"><select id="visit-picker" aria-label="' +
     t('choose') + '"><option value="" ' + (fresh ? 'selected' : '') + ' disabled>' + t('choose') + '</option>' + options + '</select>' +
@@ -183,8 +188,8 @@ function render() {
   } else {
     const total = fields.filter(row => row.required).length + slots.filter(row => row.required).length;
     app.innerHTML = '<div class="shell"><section class="hero"><div><p class="eyebrow">Reonic / ' +
-      (current.id === 'demo' ? t('demo') : t('visit')) + '</p><h1>' + esc(current.address) + '</h1><p>' +
-      (current.id === 'demo' ? t('demoInfo') : t('description')) + '</p></div><div class="hero-stat"><strong>' + (total - missing()) +
+      (current.id === 'demo' ? t('demo') : t('visit')) + '</p><h1>' + esc(visitName(current)) + '</h1><p>' +
+      (current.id === 'demo' ? t('demoInfo') : isSample(current.id) ? t('sampleInfo') : t('description')) + '</p></div><div class="hero-stat"><strong>' + (total - missing()) +
       '/' + total + '</strong><br><small>' + t('ready') + '</small></div></section><nav class="tabs" aria-label="' + t('visit') + '">' +
       tabs.map(tab => '<button class="tab ' + (view === tab ? 'active' : '') + '" data-action="view" data-view="' + tab +
         '" aria-current="' + (view === tab ? 'page' : 'false') + '">' + t(tab) + '</button>').join('') + '</nav>' +
@@ -354,7 +359,7 @@ document.addEventListener('click', event => {
   }
   if (action === 'close-modal') return control.closest('dialog').close();
   if (pending) return;
-  if (action === 'demo' && !recorder) return work(() => load('demo'));
+  if (action === 'demo' && !recorder) return work(() => load(visits.some(row => row.id === 'home-1') ? 'home-1' : 'demo'));
   if (action === 'new' && !recorder) { fresh = true; render(); }
   if (action === 'view' && !recorder) { view = control.dataset.view; render(); }
   if (action === 'segment') { segment = control.dataset.segment; render(); }
@@ -433,5 +438,6 @@ document.addEventListener('submit', event => {
 work(async () => {
   visits = await api('/api/visits');
   const saved = localStorage.getItem('visit');
-  await load(visits.some(row => row.id === saved) ? saved : 'demo');
+  await load(visits.some(row => row.id === saved) ? saved : visits.some(row => row.id === 'home-1') ? 'home-1' : 'demo');
 });
+api('/api/sample-evaluation').then(data => { evaluation = data; if (isSample(current?.id ?? '') && !pending) render(); }).catch(() => {});

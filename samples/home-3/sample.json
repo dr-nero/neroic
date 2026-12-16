@@ -1,0 +1,48 @@
+{
+  "photos": [
+    {
+      "file": "photo-01.jpg",
+      "slot": "electric_meter_equipment",
+      "expectedUsable": true
+    },
+    {
+      "file": "photo-02.jpg",
+      "slot": "electric_meter_equipment",
+      "expectedUsable": true
+    },
+    {
+      "file": "photo-03.jpg",
+      "slot": "roof_overview",
+      "expectedUsable": true
+    },
+    {
+      "file": "photo-04.jpg",
+      "slot": "roof_overview",
+      "expectedUsable": true
+    },
+    {
+      "file": "photo-05.jpg",
+      "slot": "scaffolding_site",
+      "expectedUsable": true
+    },
+    {
+      "file": "photo-06.jpg",
+      "slot": "heat_pump_location",
+      "expectedUsable": true
+    }
+  ],
+  "expected": {
+    "roof_pitch": {
+      "status": "filled",
+      "value": "35°"
+    },
+    "roof_tile_type": {
+      "status": "filled",
+      "value": "Frankfurt pan tile"
+    },
+    "meter_id": {
+      "status": "filled",
+      "value": "1ISK0048312790"
+    }
+  }
+}

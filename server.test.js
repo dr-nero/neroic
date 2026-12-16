@@ -46,6 +46,21 @@ test('demo keeps illustration evidence separate from actual site photos', async 
   assert.equal(payload.segments[0].attachments[0].files[0].source, 'illustration');
 });
 
+test('sample homes are visit seeds and evaluation tracks disagreements without importing answers', async () => {
+  const visits = await (await request('/api/visits')).json();
+  assert.deepEqual(visits.filter(visit => visit.id.startsWith('home-')).map(visit => visit.id).sort(),
+    ['home-1', 'home-2', 'home-3']);
+  const sample = await (await request('/api/visits/home-1')).json();
+  assert.equal(sample.transcriptSource, 'sample');
+  assert.equal(sample.survey.items.roof_pitch.value, '28°');
+  assert.equal(Object.hasOwn(sample, 'expected'), false);
+  const report = await (await request('/api/sample-evaluation')).json();
+  assert.equal(report.homes.length, 3);
+  assert.equal(report.fields.total, 7);
+  assert.equal(report.photos.total, 19);
+  assert.ok(report.fields.correct > 0 && report.fields.correct < report.fields.total);
+});
+
 test('bilingual capture, quality flags, conflicting evidence, roof mock, room order, and ZIP hand-off', async () => {
   const created = await request('/api/visits', 'POST', { address: 'Testweg 12', lang: 'de' });
   assert.equal(created.status, 201);

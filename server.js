@@ -9,10 +9,12 @@ import { fields, rankRooms, roomTypes, segments, slots } from './survey.js';
 import { measurePixels, photoIssues } from './quality.js';
 import { getSurveyProvider, transcribe } from './providers.js';
 import { illustration } from './art.js';
+import { sampleIds, scoreSamples, loadSample } from './samples.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.DATA_DIR || path.join(root, 'data'));
 const demoId = 'demo';
+const isSample = id => sampleIds.includes(id);
 const demoSlots = [['main_house_front', 'house'], ['heating_system', 'boiler'], ['electric_meter_equipment', 'meter']];
 const demoTranscript = 'This is a detached house with 4 occupants. The current system is a gas boiler. Main fuse is 63 A. Annual heating consumption is 18500 kWh per year. Heat pump location: north garden wall.';
 const provider = getSurveyProvider(process.env.LLM_PROVIDER);
@@ -31,7 +33,7 @@ function newVisit(address, lang, id = randomUUID()) {
 }
 
 async function getVisit(id) {
-  if (id !== demoId && !uuid.test(id)) fail(404, 'visit_not_found');
+  if (id !== demoId && !isSample(id) && !uuid.test(id)) fail(404, 'visit_not_found');
   try { return JSON.parse(await readFile(dataPath(id), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') fail(404, 'visit_not_found'); throw error; }
 }
@@ -54,7 +56,7 @@ function update(id, handler) {
   return result.finally(() => { if (queues.get(id) === result) queues.delete(id); });
 }
 
-async function processedImage(bytes, scale) {
+export async function processedImage(bytes, scale) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0) fail(400, 'missing_image');
   try {
     const input = sharp(bytes, { limitInputPixels: 38_000_000, failOn: 'error' });
@@ -86,7 +88,7 @@ export async function buildExport(visit) {
     schemaVersion: '1.0',
     mapping: 'provisional-reonic-form-mapping',
     visitId: view.id,
-    sandbox: view.id === demoId,
+    sandbox: view.id === demoId || isSample(view.id),
     address: view.address,
     language: view.lang,
     extractionProvider: view.survey.provider,
@@ -125,9 +127,14 @@ const rawImage = express.raw({ type: 'application/octet-stream', limit: '15mb' }
 const rawAudio = express.raw({ type: 'application/octet-stream', limit: '10mb' });
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
+let benchmark;
+app.get('/api/sample-evaluation', async (req, res) => {
+  benchmark ??= scoreSamples(processedImage, provider).catch(error => { benchmark = undefined; throw error; });
+  res.json(await benchmark);
+});
 app.get('/api/visits', async (req, res) => {
   const visitDirs = await readdir(data, { withFileTypes: true });
-  const visits = await Promise.all(visitDirs.filter(row => row.isDirectory() && (row.name === demoId || uuid.test(row.name)))
+  const visits = await Promise.all(visitDirs.filter(row => row.isDirectory() && (row.name === demoId || isSample(row.name) || uuid.test(row.name)))
     .map(row => getVisit(row.name).catch(error => { if (error.status === 404) return null; throw error; })));
   res.json(visits.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(({ id, address, lang, createdAt }) => ({ id, address, lang, createdAt })));
@@ -252,6 +259,21 @@ app.use((error, req, res, next) => {
 
 export async function initialize() {
   await mkdir(data, { recursive: true, mode: 0o700 });
+  for (const id of sampleIds) {
+    const existing = await getVisit(id).catch(error => { if (error.status === 404) return null; throw error; });
+    if (existing) continue;
+    const sample = await loadSample(id, processedImage);
+    const visit = newVisit('Sample Home ' + id.at(-1), 'en', id);
+    visit.transcript = sample.transcript;
+    visit.transcriptSource = 'sample';
+    await mkdir(folder(id), { recursive: true });
+    for (const { slot, issues, jpg } of sample.photos) {
+      const photoId = randomUUID();
+      await writeFile(path.join(folder(id), photoId + '.jpg'), jpg);
+      visit.photos.push({ id: photoId, slot, quality: issues, observation: '', demo: false });
+    }
+    await writeVisit(visit);
+  }
   const visit = await getVisit(demoId).catch(error => { if (error.status === 404) return null; throw error; });
   if (visit) return;
   await mkdir(folder(demoId), { recursive: true });

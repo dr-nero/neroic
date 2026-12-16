@@ -39,6 +39,8 @@ export const fields = [
   ['household_size', '2.1', 'living', 'Occupants', 'Personen im Haushalt', true],
   ['building_type', '2.2', 'outside', 'Building type', 'Gebäudetyp', true],
   ['roof_material', '1.1', 'outside', 'Roof material', 'Dachmaterial', true, 'roof_overview'],
+  ['roof_pitch', '1.1', 'outside', 'Roof pitch', 'Dachneigung', false, 'roof_overview'],
+  ['roof_tile_type', '1.1', 'outside', 'Roof tile type', 'Dachziegeltyp', false, 'roof_overview'],
   ['heating_type', '2.3', 'utility', 'Existing heating', 'Bestehende Heizung', true, 'heating_system'],
   ['hot_water_cylinder', '2.4', 'utility', 'Hot-water cylinder', 'Warmwasserspeicher'],
   ['main_fuse_rating', '2.4', 'utility', 'Main fuse rating', 'Nennstrom der Hauptsicherung', true, 'main_fuse'],

@@ -12,7 +12,7 @@ cp .env.example .env
 npm start
 ```
 
-Open http://localhost:3000. The seeded demo uses synthetic notes and original illustrations. Set `GRADIUM_API_KEY` in the environment (never in Git) for optional server-side transcription. Microphone access requires localhost or HTTPS. The service listens on the VM network; without a separate authentication layer, **use only synthetic or approved anonymized data**. Visits and media persist in `data/`; set `DATA_DIR` for a different data volume. Run `npm test` for offline checks.
+Open http://localhost:3000. The app opens on the first of three seeded fictional sample homes with test photos and transcripts; a separate illustration-only demo is also available. Set `GRADIUM_API_KEY` in the environment (never in Git) for optional server-side transcription. Microphone access requires localhost or HTTPS. The service listens on the VM network; without a separate authentication layer, **use only synthetic or approved anonymized data**. Visits and media persist in `data/`; set `DATA_DIR` for a different data volume. Run `npm test` for offline checks.
 
 ## Walkthrough
 
@@ -22,6 +22,10 @@ Open http://localhost:3000. The seeded demo uses synthetic notes and original il
 4. Review the proposed mapping in **Reonic view**. Download JSON or a ZIP containing the survey and referenced media.
 
 The default `LLM_PROVIDER=stub` extracts a limited field set from English/German notes and installer observations linked to photos. It does not visually interpret image content. The confidence scores are placeholder heuristic scores, not measured probabilities. When transcription is unavailable, the memo is retained and the app asks for manual notes rather than fabricating evidence.
+
+## Evaluation
+
+Run `npm run eval` to compare the extractable subset with the supplied synthetic reference surveys. This is seven field labels across three homes, not whole-survey or unseen-home accuracy. Photo scores compare the technical quality check with the fixture labels; they do not measure image understanding or automated slot assignment (fixture slots are supplied). Samples contain text transcripts, not original audio recordings.
 
 ## Reonic integration
 
