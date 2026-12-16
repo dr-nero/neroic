@@ -243,4 +243,7 @@ test('spoken photo intent maps to the matching photo step in English and German'
   assert.equal(spokenSlot('Als nächstes der Dachboden'), 'loft_access');
   assert.equal(spokenSlot('the roof is covered with slate'), null);
   assert.equal(spokenSlot("let's take a photo of the roof and the fuse", ' and the fuse'), 'main_fuse');
+  const { wantsPhoto } = await import('./public/guide.js');
+  assert.equal(wantsPhoto('now the roof here is plastic'), false);
+  assert.equal(wantsPhoto('Jetzt ein Foto vom Dach'), true);
 });

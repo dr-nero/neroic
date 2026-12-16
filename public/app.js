@@ -2,7 +2,7 @@ import { fields, roomTypes, segments, slots } from '/survey.js';
 import { measurePixels, photoIssues } from '/quality.js';
 import { audioAccept, detectAudioType } from '/audio.js';
 import { copy } from './copy.js';
-import { spokenSlot } from './guide.js';
+import { spokenSlot, wantsPhoto } from './guide.js';
 
 const app = document.querySelector('#app');
 const top = document.querySelector('#top');
@@ -68,10 +68,11 @@ function statusBar(list) {
     ...fields.map(field => Boolean(current.survey.items[field.id].value))];
   const done = parts.filter(Boolean).length;
   const clashes = fields.filter(field => current.survey.items[field.id].status === 'conflict');
-  if (knownVisit !== current.id) { knownVisit = current.id; known.clear(); alarm = false; clashes.forEach(field => known.add(field.id)); }
-  const added = clashes.filter(field => !known.has(field.id));
-  clashes.forEach(field => known.add(field.id));
-  for (const id of [...known]) if (!clashes.some(field => field.id === id)) known.delete(id);
+  const key = field => field.id + '|' + current.survey.items[field.id].conflictKey;
+  if (knownVisit !== current.id) { knownVisit = current.id; known.clear(); alarm = false; clashes.forEach(field => known.add(key(field))); }
+  const added = clashes.filter(field => !known.has(key(field)));
+  known.clear();
+  clashes.forEach(field => known.add(key(field)));
   if (added.length) { alarm = true; navigator.vibrate?.([120, 80, 120]); }
   if (!clashes.length || step === 'review') alarm = false;
   const first = added[0] ?? clashes[0];
@@ -161,20 +162,44 @@ function shutter() {
   closeCamera();
   canvas.toBlob(blob => previewPhoto(new File([blob], 'camera.jpg', { type: 'image/jpeg' }), slot), 'image/jpeg', 0.92);
 }
-// Guided mode: jump to the photo step the installer is talking about and open the camera.
+// Guided mode: jump to the step the installer is talking about; open the camera only when a photo is asked for.
 function follow() {
   followTimer = null;
   if (!guide || !recorder || pending) return;
-  const id = spokenSlot(liveText.split(/\s+/).slice(-25).join(' '), liveText.slice(liveMark));
+  const fresh = liveText.slice(liveMark);
+  const id = spokenSlot(liveText.split(/\s+/).slice(-25).join(' '), fresh);
   if (!id) return;
   liveMark = liveText.length;
   const slot = slots.find(row => row.id === id);
-  if (step !== 'room:' + slot.room || slotId !== id || !camera) {
-    go('room:' + slot.room, { slot: id });
+  const shoot = wantsPhoto(fresh) || wantsPhoto(liveText.split(/\s+/).slice(-8).join(' '));
+  if (step !== 'room:' + slot.room || slotId !== id || (shoot && !camera)) {
+    const keep = camera?.slot === id;
+    if (!keep) go('room:' + slot.room, { slot: id });
     drawer = false;
     message(t('guided') + ' ' + label(slot.title));
-    openCamera(id);
+    if (shoot && !keep) openCamera(id); else render();
   }
+}
+// A spoken fact was checked against the photos mid-recording: attach it to its step and show it.
+const stamp = item => JSON.stringify([item.value, item.status, item.options?.map(row => row.value), item.evidence.map(row => row.quote)]);
+function heard(visit) {
+  if (!current || current.id !== visit.id || pending) return;
+  const before = current.survey.items;
+  const changed = fields.filter(field => stamp(before[field.id]) !== stamp(visit.survey.items[field.id]));
+  current = visit;
+  const field = changed.find(row => visit.survey.items[row.id].status === 'conflict') ?? changed.at(-1);
+  if (field) {
+    const item = visit.survey.items[field.id];
+    const old = before[field.id].evidence.map(row => row.quote);
+    const said = item.evidence.find(row => !row.photoId && !old.includes(row.quote))?.value ?? item.value;
+    message(t('noted') + ' ' + label(field.title) + (said ? ' · ' + said : ''));
+    if (guide && !camera && step !== 'review') {
+      if (field.slot) go('room:' + field.room, { slot: field.slot });
+      else go('memo');
+      drawer = false;
+    }
+  }
+  render();
 }
 
 function conflictBox(field, item) {
@@ -203,7 +228,9 @@ function fieldLine(field) {
       : item.confidence !== null ? '<span class="pill" title="' + t('confidence') + '">' + Math.round(item.confidence * 100) + '%</span>'
       : field.required ? btn('step', t('noValue'), 'mini warn', 'data-step="review" data-field="' + field.id + '"') : '') + '</div>' +
     '<p class="' + (item.value ? '' : 'muted') + '">' + esc(item.value ?? t(item.status === 'conflict' ? 'conflict' : 'noValue')) + '</p>' +
-    (item.status === 'resolved' ? '<p class="evidence">✓ ' + t('resolvedBy') + ' · ' + t('opt_' + item.resolution.source) + '</p>'
+    (item.status === 'conflict' ? item.options.map(row => '<p class="evidence claim"><b>' + t('opt_' + row.source) + ':</b> ' + esc(row.value) +
+        (row.quote ? ' · “' + esc(row.quote) + '”' : '') + '</p>').join('')
+      : item.status === 'resolved' ? '<p class="evidence">✓ ' + t('resolvedBy') + ' · ' + t('opt_' + item.resolution.source) + '</p>'
       : quote && item.status !== 'conflict' ? '<p class="evidence clamp">' + t('source_' + quote.source) + ': “' + esc(quote.quote) + '”' + '</p>' +
       (item.evidence.some(row => row.photoId) ? '<div>' + btn('photo-detail', t('evidence'), 'ghost mini', 'data-photo="' +
         item.evidence.find(row => row.photoId).photoId + '"') + '</div>' : '') : '') + '</div>';
@@ -538,6 +565,7 @@ async function toggleRecording() {
     socket.onmessage = event => {
       const data = JSON.parse(event.data);
       if (data.type === 'text') { liveText += ' ' + data.text; liveCaption(); followTimer ??= setTimeout(follow, 700); }
+      if (data.type === 'visit') heard(data.visit);
       if (data.type === 'done') result = data;
     };
     socket.onclose = () => {

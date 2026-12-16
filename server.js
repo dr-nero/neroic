@@ -362,22 +362,39 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
   server.on('upgrade', async (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
     const id = url.pathname.match(/^\/api\/visits\/([^/]+)\/live$/)?.[1];
-    try { await getVisit(id); }
+    let base;
+    try { base = (await getVisit(id)).transcript.trim(); }
     catch { socket.destroy(); return; }
     sockets.handleUpgrade(req, socket, head, client => {
       const lang = language(url.searchParams.get('lang'));
       const chunks = [], words = [], waiting = [];
-      let bytes = 0, stopping = false, finished = false, timer;
+      let bytes = 0, stopping = false, finished = false, timer, checkTimer, busy = false, dirty = false;
+      const memo = text => [base, text].filter(Boolean).join('\n').slice(0, 12_000);
       const upstream = key ? connect() : null;
       const forward = message => {
         if (upstream?.readyState === 1) upstream.send(JSON.stringify(message));
         else if (upstream?.readyState === 0) waiting.push(message);
       };
       const tell = message => { if (client.readyState === 1) client.send(JSON.stringify(message)); };
+      // While recording, each finished sentence is saved and re-checked against the photos, so conflicts surface mid-visit.
+      const checkpoint = async () => {
+        if (finished) return;
+        if (busy) { dirty = true; return; }
+        busy = true;
+        dirty = false;
+        try {
+          const visit = await update(id, draft => { draft.transcript = memo(words.join(' ')); draft.transcriptSource = 'gradium'; });
+          const view = await present(visit);
+          if (!finished) tell({ type: 'visit', visit: view });
+        } catch (error) { console.error('live checkpoint failed:', error.message); }
+        busy = false;
+        if (dirty) checkpoint();
+      };
       const finish = async () => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        clearTimeout(checkTimer);
         if (upstream && upstream.readyState < 2) upstream.close();
         try {
           if (!bytes) return tell({ type: 'done', status: 'empty' });
@@ -388,7 +405,7 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
             await writeFile(path.join(folder(draft.id), 'memo.audio'), wav);
             draft.audio = { type: 'audio/wav', status: result.source, reason: result.reason ?? null, updatedAt: Date.now() };
             if (result.text) {
-              draft.transcript = [draft.transcript.trim(), result.text].filter(Boolean).join('\n').slice(0, 12_000);
+              draft.transcript = memo(result.text);
               draft.transcriptSource = 'gradium';
             }
           });
@@ -413,7 +430,12 @@ export function attachLive(server, { key = process.env.GRADIUM_API_KEY,
       upstream?.on('message', raw => {
         let message;
         try { message = JSON.parse(raw); } catch { return; }
-        if (message.type === 'text' && message.text) { words.push(message.text); tell({ type: 'text', text: message.text }); }
+        if (message.type === 'text' && message.text) {
+          words.push(message.text);
+          tell({ type: 'text', text: message.text });
+          clearTimeout(checkTimer);
+          checkTimer = setTimeout(checkpoint, /[.!?]$/.test(message.text) ? 250 : 2500);
+        }
         if (message.type === 'end_of_stream') finish();
       });
       upstream?.on('error', error => console.error('live upstream:', error.message));

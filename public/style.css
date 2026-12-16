@@ -95,3 +95,4 @@ html,body{height:100%}body{height:100dvh;overflow:hidden;display:flex;flex-direc
 #notice:not(:empty){bottom:62px}
 @media(max-width:850px){.status{padding:5px 8px;gap:7px;font-size:.78rem}.progress{min-width:58px}.alert b{display:none}.ready{padding:6px 8px}}
 .pins polyline{fill:none;stroke:#c2562a;stroke-width:2.5px;stroke-dasharray:7 5}
+.claim{color:#7a3214}.claim b{font-weight:750}

@@ -21,3 +21,5 @@ export function spokenSlot(recent, fresh = recent) {
   if (!intent.test(recent)) return null;
   return subjects.find(([, pattern]) => pattern.test(fresh))?.[0] ?? null;
 }
+
+export const wantsPhoto = text => /\b(photos?|pictures?|pic|shot|snap|camera)\b|foto|bild|aufnahme|kamera/i.test(text);
