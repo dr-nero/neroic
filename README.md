@@ -1,32 +1,58 @@
-# Reonic Site Visit Copilot
+# Site Survey Extractor
 
-A bilingual installer tool for collecting evidence, reviewing a structured survey, and packaging it for Reonic. No planner dashboard.
+Paste or upload visit text (an installer/homeowner conversation or notes). An editable **option list** defines each survey field and its allowed answers. OpenAI picks exactly one option per field (or none) and quotes its evidence. Fields with no answer become follow-up questions; answering them later fills or corrects fields, and a visit can then be finalized. OpenAI can also generate synthetic mock visits for demos.
 
-## Run on the VM
-
-Requires Node 22+ and FFmpeg for audio transcription.
+## Run with Docker
 
 ```sh
-npm ci
-cp .env.example .env
-npm start
+cp .env.example .env     # then set OPENAI_API_KEY
+docker compose up --build
 ```
 
-Open http://localhost:3000. The app opens on the first of three seeded fictional sample homes with test photos and transcripts; a separate illustration-only demo is also available. Set `GRADIUM_API_KEY` in the environment (never in Git) for optional server-side transcription. Microphone access requires localhost or HTTPS. The service listens on the VM network; without a separate authentication layer, **use only synthetic or approved anonymized data**. Visits and media persist in `data/`; set `DATA_DIR` for a different data volume. Run `npm test` for offline checks.
+Open http://localhost:8080. Data persists in the `data` volume.
 
-## Walkthrough
+## Develop
 
-1. Open the seeded demo or create a visit by address. Add a short memo or notes. Camera/upload slots flag obvious photo quality issues before upload, and the server checks again.
-2. Optionally upload a floor plan image and pin rooms. The app starts at the entrance, prefers staying on the same floor, and follows nearby pins. This is a suggested capture order, not navigation around doors or walls.
-3. If a roof photo is unavailable, use the illustrative satellite mockup. It is not imagery of the property and never counts as verified evidence.
-4. Review the proposed mapping in **Reonic view**. Download JSON or a ZIP containing the survey and referenced media.
+Node 24+ and pnpm 12 (`corepack enable`).
 
-The default `LLM_PROVIDER=stub` extracts a limited field set from English/German notes and installer observations linked to photos. It does not visually interpret image content. The confidence scores are placeholder heuristic scores, not measured probabilities. When transcription is unavailable, the memo is retained and the app asks for manual notes rather than fabricating evidence.
+```sh
+pnpm install
+pnpm dev     # UI http://localhost:5173, API http://localhost:3000
+pnpm test
+pnpm build
+```
 
-## Evaluation
+Layout: `server/` (Express API) and `web/` (Vite + React + TypeScript).
 
-Run `npm run eval` to compare the extractable subset with the supplied synthetic reference surveys. This is seven field labels across three homes, not whole-survey or unseen-home accuracy. Photo scores compare the technical quality check with the fixture labels; they do not measure image understanding or automated slot assignment (fixture slots are supplied). Samples contain text transcripts, not original audio recordings.
+## Option list
+
+Edit it on the **Option list** screen (saved server-side and validated). Every field is a choice:
+
+```json
+{ "fields": [{ "id": "heating_type", "label": { "en": "Existing heating", "de": "Bestehende Heizung" },
+  "required": true, "options": ["Gas boiler", "Oil boiler", "Heat pump"] }] }
+```
+
+Changing the list marks the affected fields stale on each visit; **Refresh** analyses only those fields.
+
+## Visit lifecycle and incremental analysis
+
+- Status: needs follow-up, then ready, then finalized. Finalize needs no open required follow-ups. A finalized visit is read-only until reopened, so correct data arriving later can still be added. Every answer is kept with its date in the history and in the export.
+- Old picks are kept. Only new data is sent to OpenAI: a follow-up or correction sends just the answer; appended text sends just the addition (any other edit re-analyses the whole text); an option-list change sends only the changed fields. A new value overrides an old one, while "not found" never erases one. Results are cached by hash in `DATA_DIR/cache` (safe to delete). The review screen shows what each run analysed.
+
+## Without an API key
+
+The app still runs: an offline matcher looks for option text verbatim in the notes, which is far weaker than the model. Mock generation is disabled and returns a clear message.
+
+## Honesty notes
+
+- Mock visits are synthetic and labelled so. The "x/y match" score only measures synthetic visits against the answers they were generated from.
+- Extraction can be wrong. Review before exporting. The service has no authentication, so use only synthetic or approved anonymized data.
+
+## Not in this version
+
+Photos, floor plans, audio transcription and authentication. They are still in git history (commit `3b8bd91`).
 
 ## Reonic integration
 
-Prefer a Reonic-supported project API or importer: resolve the target project, upload attachments to obtain media IDs, map and validate survey fields, stage a draft, then have the installer confirm before submitting. The JSON's segment numbers follow the supplied form; field IDs are provisional. The ZIP is a demo interchange package, **not a verified Reonic import format**. To connect, obtain the official field identifiers/requiredness, project IDs, attachment upload and import contract, authorization, and a sandbox or test project. Don't automate form entry against the live UI without Reonic's approval.
+The exported JSON (`schemaVersion` 2.0) is a demo interchange format, not a verified Reonic import. A real integration needs Reonic's official field identifiers, project IDs, an import contract, authorization and a sandbox project.
