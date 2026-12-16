@@ -63,6 +63,7 @@ export const copy = {
   stopShort: ['Stop', 'Stopp'],
   of: ['of', 'von'], noClash: ['Memo and photos agree', 'Memo und Fotos stimmen überein'],
   progressHelp: ['Memo, photo slots and survey fields captured', 'Memo, Fotoplätze und Felder erfasst'],
+  planMock: ['Mock floor plan for the demo, not the real house.', 'Beispiel-Grundriss für die Demo, nicht das echte Haus.'],
   suggestedTag: ['Suggested', 'Vorschlag'],
   why_photo: ['Visible on site, so the photo outranks the memo.', 'Vor Ort sichtbar, daher zählt das Foto mehr als die Memo.'],
   why_memo: ['Household fact, so the memo outranks the photo.', 'Angabe zum Haushalt, daher zählt die Memo mehr als das Foto.'],

@@ -274,10 +274,11 @@ function reviewView() {
 }
 
 function planView() {
-  return '<div class="split"><div class="pane"><p class="muted">' + t('planSub') + '</p>' +
+  return '<div class="split"><div class="pane"><p class="muted">' + t('planSub') + '</p>' + (current.plan?.mock ? '<p class="notice">' + t('planMock') + '</p>' : '') +
     (current.plan ? '<div class="map"><button type="button" data-action="map-pin" aria-label="' +
       t('planPreview') + '"><img alt="' + t('planPreview') + '" src="' + media('blueprint.jpg?v=' + Date.parse(current.plan.uploadedAt)) + '"></button>' +
       '<svg class="pins" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polyline points="' + current.route.map(room => room.x * 100 + ',' + room.y * 100).join(' ') + '" vector-effect="non-scaling-stroke"/>' +
       current.route.map((room, i) => '<circle cx="' + (room.x * 100) + '" cy="' + (room.y * 100) + '" r="2.2" vector-effect="non-scaling-stroke"/>' +
         '<text x="' + (room.x * 100) + '" y="' + (room.y * 100) + '" dominant-baseline="middle" text-anchor="middle">' + (i + 1) + '</text>').join('') +
       '</svg></div><form class="plan-form" data-form="room"><label>' + t('room') + '<input name="name" maxlength="55" required></label><label>' +

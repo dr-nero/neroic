@@ -11,6 +11,7 @@ import { measurePixels, photoIssues } from './quality.js';
 import { getSurveyProvider, transcribe, usablePhoto, wavFromAudio } from './providers.js';
 import { detectAudioType } from './public/audio.js';
 import { illustration } from './art.js';
+import { floorPlan } from './plans.js';
 import { sampleIds, scoreSamples, loadSample } from './samples.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -288,11 +289,20 @@ app.use((error, req, res, next) => {
   res.status(status).json({ error: status >= 500 ? 'server_error' : error.type === 'entity.too.large' ? 'upload_too_large' : error.message });
 });
 
+async function mockPlan(visit, layout) {
+  if (visit.plan || visit.rooms.length) return false;
+  const { svg, rooms } = floorPlan(layout);
+  await sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toFile(path.join(folder(visit.id), 'blueprint.jpg'));
+  visit.plan = { uploadedAt: new Date().toISOString(), mock: true };
+  visit.rooms = rooms;
+  return true;
+}
+
 export async function initialize() {
   await mkdir(data, { recursive: true, mode: 0o700 });
   for (const id of sampleIds) {
     const existing = await getVisit(id).catch(error => { if (error.status === 404) return null; throw error; });
-    if (existing) continue;
+    if (existing) { if (await mockPlan(existing, id)) await writeVisit(existing); continue; }
     const sample = await loadSample(id, processedImage);
     const visit = newVisit('Sample Home ' + id.at(-1), 'en', id);
     visit.transcript = sample.transcript;
@@ -303,9 +313,12 @@ export async function initialize() {
       await writeFile(path.join(folder(id), photoId + '.jpg'), jpg);
       visit.photos.push({ id: photoId, slot, quality: issues, observation: '', demo: false });
     }
+    await mockPlan(visit, id);
     await writeVisit(visit);
   }
-  if (!await getVisit(twistId).catch(error => { if (error.status === 404) return null; throw error; })) {
+  const oldTwist = await getVisit(twistId).catch(error => { if (error.status === 404) return null; throw error; });
+  if (oldTwist && await mockPlan(oldTwist, 'home-2')) await writeVisit(oldTwist);
+  if (!oldTwist) {
     const sample = await loadSample('home-2', processedImage);
     const twist = newVisit('Twist home · memo vs photos', 'en', twistId);
     twist.transcript = twistMemo;
@@ -316,10 +329,11 @@ export async function initialize() {
       await writeFile(path.join(folder(twistId), photoId + '.jpg'), jpg);
       twist.photos.push({ id: photoId, slot, quality: issues, observation: '', demo: false });
     }
+    await mockPlan(twist, 'home-2');
     await writeVisit(twist);
   }
   const visit = await getVisit(demoId).catch(error => { if (error.status === 404) return null; throw error; });
-  if (visit) return;
+  if (visit) { if (await mockPlan(visit, 'home-3')) await writeVisit(visit); return; }
   await mkdir(folder(demoId), { recursive: true });
   const demo = newVisit('Lindenweg 14, Berlin', 'en', demoId);
   demo.transcript = demoTranscript;
@@ -329,6 +343,7 @@ export async function initialize() {
     await sharp(Buffer.from(illustration(art))).jpeg().toFile(path.join(folder(demoId), id + '.jpg'));
     demo.photos.push({ id, slot, quality: [], observation: '', demo: true });
   }
+  await mockPlan(demo, 'home-3');
   await writeVisit(demo);
 }
 

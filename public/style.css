@@ -94,3 +94,4 @@ html,body{height:100%}body{height:100dvh;overflow:hidden;display:flex;flex-direc
 .ready{border:1px solid #bdcaba;border-radius:999px;background:none;color:var(--green);padding:6px 11px;font-weight:700;white-space:nowrap}.ready.ok{background:var(--lime);border-color:#b8cd76}
 #notice:not(:empty){bottom:62px}
 @media(max-width:850px){.status{padding:5px 8px;gap:7px;font-size:.78rem}.progress{min-width:58px}.alert b{display:none}.ready{padding:6px 8px}}
+.pins polyline{fill:none;stroke:#c2562a;stroke-width:2.5px;stroke-dasharray:7 5}
