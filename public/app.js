@@ -173,6 +173,7 @@ function handoffView() {
 
 function render() {
   document.documentElement.lang = lang;
+  const previousSegmentScroll = app.querySelector('.section-nav')?.scrollLeft ?? 0;
   const options = visits.map(row => '<option value="' + row.id + '" ' + (current?.id === row.id && !fresh ? 'selected' : '') + '>' +
     esc(row.id === 'demo' ? t('demo') : visitName(row)) + '</option>').join('');
   top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="demo"><span class="mark" aria-hidden="true">◇</span>' +
@@ -196,6 +197,16 @@ function render() {
       (view === 'capture' ? captureView() : view === 'plan' ? planView() : handoffView()) + '</div>';
   }
   app.setAttribute('aria-busy', String(pending));
+  const segmentNav = app.querySelector('.section-nav');
+  const activeSegment = segmentNav?.querySelector('[aria-current="step"]');
+  if (activeSegment && segmentNav.scrollWidth > segmentNav.clientWidth) {
+    segmentNav.scrollLeft = previousSegmentScroll;
+    const active = activeSegment.getBoundingClientRect();
+    const left = segmentNav.getBoundingClientRect().left + segmentNav.clientLeft;
+    const right = left + segmentNav.clientWidth;
+    if (active.left < left) segmentNav.scrollLeft += Math.floor(active.left - left);
+    else if (active.right > right) segmentNav.scrollLeft += Math.ceil(active.right - right);
+  }
 }
 
 async function load(id) {
