@@ -3,14 +3,16 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=../.env server.js",
     "dev": "node --watch --env-file-if-exists=../.env server.js",
     "test": "node --test"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "openai": "latest"
+    "express": "^5.3.0",
+    "openai": "^7.74.1"
   }
 }
