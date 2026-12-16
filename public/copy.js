@@ -53,6 +53,8 @@ export const copy = {
   missingHelp: ['No evidence for this required field. Capture it or enter the value.', 'Kein Beleg für dieses Pflichtfeld. Bitte erfassen oder Wert eingeben.'],
   toPhoto: ['Take photo', 'Foto aufnehmen'], toMemo: ['Add to memo', 'In Memo ergänzen'], enterValue: ['Enter value', 'Wert eingeben'],
   readyExport: ['Ready to hand off', 'Bereit zur Übergabe'], openBeforeExport: ['unresolved before hand-off', 'ungeklärt vor der Übergabe'],
+  consentAsk: ['Record only if everyone present agrees to the recording.', 'Nur aufnehmen, wenn alle Anwesenden der Aufnahme zustimmen.'],
+  consentYes: ['Consent given, record', 'Einwilligung liegt vor, aufnehmen'],
   suggestedTag: ['Suggested', 'Vorschlag'],
   why_photo: ['Visible on site, so the photo outranks the memo.', 'Vor Ort sichtbar, daher zählt das Foto mehr als die Memo.'],
   why_memo: ['Household fact, so the memo outranks the photo.', 'Angabe zum Haushalt, daher zählt die Memo mehr als das Foto.'],

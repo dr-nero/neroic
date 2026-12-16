@@ -7,7 +7,7 @@ const app = document.querySelector('#app');
 const top = document.querySelector('#top');
 const notice = document.querySelector('#notice');
 let lang = localStorage.getItem('lang') === 'de' ? 'de' : 'en';
-let current, visits = [], evaluation, step = 'memo', slotId, photoSel, reviewField, segment = '1.1', fresh = false;
+let current, visits = [], evaluation, step = 'memo', slotId, photoSel, reviewField, segment = '1.1', fresh = false, drawer = false, expanded;
 let stream, recorder, audioChunks = [], recordingVisit, recordingTimer, consent = false;
 let pending = false, toastTimer;
 const t = key => copy[key]?.[lang === 'de' ? 1 : 0] ?? copy.unavailable[lang === 'de' ? 1 : 0];
@@ -80,8 +80,9 @@ function steps() {
 const unresolved = (list = steps()) => list.reduce((sum, row) => sum + (row.open ?? 0), 0);
 
 function go(id, target = {}) {
-  step = id;
+  step = expanded = id;
   photoSel = null;
+  if (target.segment) segment = target.segment;
   if (id.startsWith('room:')) {
     const rows = rooms().find(room => room.type === id.slice(5)).slots;
     slotId = target.slot ?? (rows.find(slot => slotState(slot) === 'flag') ?? rows.find(slot => slotState(slot) === 'todo') ?? rows[0]).id;
@@ -178,7 +179,6 @@ function memoView() {
   const heard = fields.filter(field => current.survey.items[field.id].evidence.some(row => row.source === 'transcript'));
   return '<div class="split"><div class="pane"><label class="consent"><span><input type="checkbox" id="consent" ' + (consent ? 'checked' : '') + '> ' +
     t('consent') + '</span></label><div class="actions">' +
-    btn('record', recorder ? '■ ' + t('stop') : '● ' + t('record'), recorder ? 'dark' : '', consent || recorder ? '' : 'disabled') +
     btn('pick-audio', t('audioUpload'), 'outline', consent ? '' : 'disabled') + '</div>' +
     (current.audio ? '<audio controls src="' + media('memo.audio?v=' + (current.audio.updatedAt ?? '1')) + '"></audio>' : '') +
     (current.audio?.status === 'manual_required' ? '<p class="notice">' + t(current.audio.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback') + '</p>' : '') +
@@ -251,27 +251,43 @@ function render() {
   document.documentElement.lang = lang;
   const options = visits.map(row => '<option value="' + row.id + '" ' + (current?.id === row.id && !fresh ? 'selected' : '') + '>' +
     esc(row.id === 'demo' ? t('demo') : visitName(row)) + '</option>').join('');
-  top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="demo"><span class="mark" aria-hidden="true">◇</span>' +
-    '<span>Reonic <span class="product">' + t('product') + '</span></span></button><div class="top-actions"><select id="visit-picker" aria-label="' +
-    t('choose') + '"><option value="" ' + (fresh ? 'selected' : '') + ' disabled>' + t('choose') + '</option>' + options + '</select>' +
-    btn('new', t('new'), 'dark mini') + '<button class="action outline mini" type="button" data-action="lang" lang="' +
-    (lang === 'en' ? 'de' : 'en') + '">' + (lang === 'en' ? 'DE' : 'EN') + '</button></div></div>';
+  const tools = '<select class="visit-picker" aria-label="' + t('choose') + '"><option value="" ' + (fresh ? 'selected' : '') + ' disabled>' +
+    t('choose') + '</option>' + options + '</select>' + btn('new', t('new'), 'dark mini') +
+    '<button class="action outline mini" type="button" data-action="lang" lang="' + (lang === 'en' ? 'de' : 'en') + '">' + (lang === 'en' ? 'DE' : 'EN') + '</button>';
+  const live = current && !fresh;
+  top.innerHTML = '<div class="topbar"><button type="button" class="logo" data-action="menu" aria-label="' + t('steps') + '" aria-expanded="' + drawer +
+    '"><span class="mark" aria-hidden="true"><span class="burger">☰</span><span class="gem">◇</span></span><span class="wordmark">Reonic <span class="product">' +
+    t('product') + '</span></span>' + (live ? '<span class="here">' + esc(visitName(current)) + '</span>' : '') + '</button><div class="top-actions"><span class="tools">' +
+    tools + '</span>' + (live ? btn('record', recorder ? '■ ' + t('stop') : '● ' + t('record'), 'rec ' + (recorder ? 'on' : '')) : '') + '</div></div>';
   if (!current || fresh) {
     app.innerHTML = '<div class="center"><section class="panel start"><p class="eyebrow">Reonic · ' + t('product') + '</p><h2>' + t('intro') +
       '</h2><p class="muted">' + t('description') + '</p><form data-form="new">' +
       '<label>' + t('address') + '<input name="address" maxlength="160" required autofocus autocomplete="street-address"></label>' +
-      '<div class="actions"><button class="action">' + t('create') + '</button>' + btn('demo', t('demo'), 'outline') + '</div></form></section></div>';
+      '<div class="actions"><button class="action">' + t('create') + '</button>' + btn('demo', t('demo'), 'outline') + '</div></form><div class="tools">' + tools + '</div></section></div>';
   } else {
     const list = steps();
     const index = Math.max(0, list.findIndex(row => row.id === step));
     const open = unresolved(list);
     const next = nextTarget();
-    app.innerHTML = '<div class="work"><nav class="panel steps" aria-label="' + t('steps') + '"><div class="steps-head"><strong>' + esc(visitName(current)) +
-      '</strong><span class="pill ' + (open ? 'warn' : '') + '">' + (open ? '⚠ ' + open + ' ' + t('unresolved') : '✓ ' + t('allClear')) + '</span></div>' +
-      list.map(row => '<button type="button" class="step ' + row.state + (row.id === step ? ' active' : '') + '" data-action="step" data-step="' + row.id +
-        '" aria-current="' + (row.id === step ? 'step' : 'false') + '"><span class="tick">' + icons[row.state] + '</span><span class="step-title">' +
-        esc(row.title) + (row.sub ? '<small>' + row.sub + '</small>' : '') + '</span>' + (row.open ? '<span class="dot">' + row.open + '</span>' : '') +
-        '</button>').join('') + '</nav><section class="panel stage"><header class="stage-head"><div><p class="eyebrow">' + t('stepWord') + ' ' + (index + 1) +
+    const kid = (row, target, state, title, active) => '<button type="button" role="treeitem" class="kid ' + state + (active ? ' active' : '') +
+      '" data-action="step" data-step="' + row.id + '" ' + target + '><span class="tick">' + icons[state] + '</span>' + esc(title) + '</button>';
+    const kids = row => row.id.startsWith('room:') ? rooms().find(room => room.type === row.id.slice(5)).slots.map(slot =>
+        kid(row, 'data-slot="' + slot.id + '"', slotState(slot), label(slot.title) + (slot.required ? ' *' : ''), row.id === step && slot.id === slotId))
+      : row.id === 'review' ? reviewItems().map(field => kid(row, 'data-field="' + field.id + '"', itemOpen(field) ? 'flag' : 'done', label(field.title),
+        row.id === step && field.id === reviewField))
+      : row.id === 'handoff' ? segments.map(([id, ...names]) => kid(row, 'data-segment="' + id + '"', 'todo', id + ' ' + label(names), row.id === step && id === segment)) : [];
+    app.innerHTML = '<div class="work"><nav class="panel steps ' + (drawer ? 'open' : '') + '" role="tree" aria-label="' + t('steps') + '"><div class="steps-head"><strong>' +
+      esc(visitName(current)) + '</strong><span class="pill ' + (open ? 'warn' : '') + '">' + (open ? '⚠ ' + open + ' ' + t('unresolved') : '✓ ' + t('allClear')) +
+      '</span><div class="tools">' + tools + '</div></div>' +
+      list.map(row => {
+        const rows = kids(row);
+        return '<button type="button" role="treeitem" class="step ' + row.state + (row.id === step ? ' active' : '') + '" data-action="step" data-step="' + row.id +
+          '" ' + (rows.length ? 'data-parent="true" aria-expanded="' + (row.id === expanded) + '"' : '') + ' aria-current="' + (row.id === step ? 'step' : 'false') +
+          '"><span class="tick">' + icons[row.state] + '</span><span class="step-title">' + esc(row.title) + (row.sub ? '<small>' + row.sub + '</small>' : '') +
+          '</span>' + (row.open ? '<span class="dot">' + row.open + '</span>' : '') + (rows.length ? '<span class="caret">' + (row.id === expanded ? '▾' : '▸') + '</span>' : '') +
+          '</button>' + (rows.length && row.id === expanded ? '<div class="kids" role="group">' + rows.join('') + '</div>' : '');
+      }).join('') + (drawer ? '</nav><button type="button" class="backdrop" data-action="menu" aria-label="' + t('close') + '"></button>' : '</nav>') +
+      '<section class="panel stage"><header class="stage-head"><div><p class="eyebrow">' + t('stepWord') + ' ' + (index + 1) +
       '/' + list.length + '</p><h2>' + esc(list[index].title) + '</h2></div>' +
       (next ? btn('next', t('nextStep') + ': ' + next.title + ' →', 'dark next') : '') + '</header>' +
       (step === 'plan' ? planView() : step === 'memo' ? memoView() : step === 'review' ? reviewView() : step === 'handoff' ? handoffView()
@@ -392,7 +408,8 @@ function uploadAudio(file, id) {
     if (!mime) throw new Error('invalid_audio');
     message(t('processing'));
     current = await api(base(id) + '/memo?' + new URLSearchParams({ mime, filename, lang }), { method: 'POST', bytes: file });
-    message(current.audio.status === 'gradium' ? t('saved') : t('speechFallback'));
+    message(current.audio.status === 'gradium' ? t('saved') : t(current.audio.reason === 'no_speech_detected' ? 'noSpeech' : 'speechFallback'));
+    if (current.id === id) go('memo');
   });
 }
 
@@ -448,9 +465,17 @@ document.addEventListener('click', event => {
   if (action === 'close-modal') return control.closest('dialog').close();
   if (pending) return;
   if (action === 'demo' && !recorder) return work(() => load(visits.some(row => row.id === 'home-1') ? 'home-1' : 'demo'));
+  if (action === 'new') drawer = false;
   if (action === 'new' && !recorder) { fresh = true; render(); }
-  if (action === 'step' && !recorder) { go(control.dataset.step, control.dataset); render(); }
-  if (action === 'next' && !recorder) { const next = nextTarget(); go(next.step, next); render(); }
+  if (action === 'menu') { drawer = !drawer; render(); }
+  if (action === 'step') {
+    const opening = control.dataset.parent && expanded !== control.dataset.step;
+    if (control.dataset.parent && !opening && step === control.dataset.step) expanded = null;
+    else go(control.dataset.step, control.dataset);
+    drawer = drawer && Boolean(control.dataset.parent);
+    render();
+  }
+  if (action === 'next') { const next = nextTarget(); go(next.step, next); render(); }
   if (action === 'slot') { slotId = control.dataset.id; photoSel = null; render(); }
   if (action === 'review-item') { reviewField = control.dataset.id; render(); }
   if (action === 'select-photo') { photoSel = photo; render(); }
@@ -470,7 +495,12 @@ document.addEventListener('click', event => {
     work(async () => { current = await api(base() + '/photos/' + photo, { method: 'DELETE' }); });
   }
   if (action === 'roof-fallback') work(async () => { current = await api(base() + '/roof-fallback', { method: 'POST' }); });
-  if (action === 'record') toggleRecording();
+  if (action === 'record') {
+    if (recorder || consent) toggleRecording();
+    else dialog('<h3>' + t('memo') + '</h3><p>' + t('consentAsk') + '</p><div class="actions">' + btn('consent-record', '● ' + t('consentYes')) +
+      btn('close-modal', t('close'), 'outline') + '</div>');
+  }
+  if (action === 'consent-record') { control.closest('dialog').close(); consent = true; toggleRecording(); }
   if (action === 'pick-audio' && consent && !recorder) filePicker(audioAccept, { onFile: file => uploadAudio(file, current.id) });
   if (action === 'pick-plan') filePicker('image/*', { onFile: file => work(async () => {
     current = await api(base() + '/plan', { method: 'POST', bytes: file });
@@ -489,15 +519,14 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', event => {
-  if (event.target.id === 'visit-picker') {
+  if (event.target.classList.contains('visit-picker')) {
+    drawer = false;
     if (!recorder && !pending) work(() => load(event.target.value));
     else event.target.value = current.id;
   }
   if (event.target.id === 'consent') {
     consent = event.target.checked;
-    const record = document.querySelector('[data-action=record]');
     const upload = document.querySelector('[data-action=pick-audio]');
-    if (record) record.disabled = !consent && !recorder;
     if (upload) upload.disabled = !consent;
   }
 });
