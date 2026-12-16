@@ -6,6 +6,9 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
     volumes:
       - data:/data
     healthcheck:
