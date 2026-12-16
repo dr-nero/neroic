@@ -1,0 +1,104 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { unzipSync, strFromU8 } from 'fflate';
+import sharp from 'sharp';
+import { transcribe } from './providers.js';
+
+let data, server, origin;
+before(async () => {
+  data = await mkdtemp(path.join(os.tmpdir(), 'reonic-test-'));
+  process.env.DATA_DIR = data;
+  const { app, initialize } = await import('./server.js');
+  await initialize();
+  server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  origin = 'http://127.0.0.1:' + server.address().port;
+});
+
+after(async () => {
+  await new Promise(resolve => server?.close(resolve) ?? resolve());
+  if (data) await rm(data, { recursive: true, force: true });
+});
+
+const request = (url, method = 'GET', value) => fetch(origin + url, {
+  method, ...(value === undefined ? {} : Buffer.isBuffer(value)
+    ? { headers: { 'content-type': 'application/octet-stream' }, body: value }
+    : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(value) }),
+});
+
+const image = async (width, height, pixel) => {
+  const input = Buffer.alloc(width * height * 3);
+  for (let i = 0; i < width * height; i++) input.fill(pixel(i % width, Math.floor(i / width)), i * 3, i * 3 + 3);
+  return sharp(input, { raw: { width, height, channels: 3 } }).png().toBuffer();
+};
+
+test('demo keeps illustration evidence separate from actual site photos', async () => {
+  const visit = await (await request('/api/visits/demo')).json();
+  assert.equal(visit.photos.length, 3);
+  assert.equal(visit.survey.items.household_size.value, '4');
+  assert.ok(visit.survey.flags.some(flag => flag.code === 'main_fuse_not_photographed'));
+  const payload = await (await request('/api/visits/demo/export')).json();
+  assert.equal(payload.sandbox, true);
+  assert.equal(payload.segments[0].attachments[0].files[0].source, 'illustration');
+});
+
+test('bilingual capture, quality flags, conflicting evidence, roof mock, room order, and ZIP hand-off', async () => {
+  const created = await request('/api/visits', 'POST', { address: 'Testweg 12', lang: 'de' });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const url = '/api/visits/' + id;
+  const dark = await image(100, 100, () => 8);
+  const rejected = await (await request(url + '/photos/main_house_front', 'POST', dark)).json();
+  assert.deepEqual(rejected.photos[0].quality, ['too_small', 'too_dark']);
+  assert.ok(rejected.survey.flags.some(flag => flag.slotId === 'main_house_front'));
+  const good = await image(800, 600, (x, y) => ((Math.floor(x / 29) + Math.floor(y / 23)) % 2 ? 200 : 60));
+  const photo = await (await request(url + '/photos/main_fuse', 'POST', good)).json();
+  assert.deepEqual(photo.photos[1].quality, []);
+  assert.ok(!photo.survey.flags.some(flag => flag.code === 'main_fuse_not_photographed'));
+  const memo = await (await request(url + '/transcript', 'PUT', { text: '3 Personen. Hauptsicherung ist 63 A.' })).json();
+  assert.equal(memo.survey.items.household_size.value, '3');
+  assert.equal(memo.survey.items.main_fuse_rating.evidence[0].quote, 'Hauptsicherung ist 63 A');
+  const conflict = await (await request(url + '/photos/' + photo.photos[1].id, 'PUT', { observation: 'Hauptsicherung 35 A' })).json();
+  assert.equal(conflict.survey.items.main_fuse_rating.value, null);
+  assert.equal(conflict.survey.items.main_fuse_rating.evidence[1].photoId, photo.photos[1].id);
+  assert.ok(conflict.survey.flags.some(flag => flag.code === 'conflict'));
+  const roof = await (await request(url + '/roof-fallback', 'POST')).json();
+  assert.equal(roof.roofFallback.verified, false);
+  assert.ok(roof.survey.flags.some(flag => flag.code === 'roof_manual_followup'));
+  assert.equal((await request(url + '/plan', 'POST', good)).status, 200);
+  const rooms = [
+    { name: 'Loft', type: 'loft', x: 0, y: 0, floor: 1 },
+    { name: 'Utility', type: 'utility', x: 0.8, y: 0.8, floor: 0 },
+    { name: 'Entry', type: 'entry', x: 0.2, y: 0.2, floor: 0 },
+  ];
+  const planned = await (await request(url + '/rooms', 'PUT', { rooms })).json();
+  assert.deepEqual(planned.route.map(room => room.name), ['Entry', 'Utility', 'Loft']);
+  const downloaded = await request(url + '/export?format=zip');
+  const files = unzipSync(new Uint8Array(await downloaded.arrayBuffer()));
+  const payload = JSON.parse(strFromU8(files['reonic-survey.json']));
+  assert.equal(payload.language, 'de');
+  assert.ok(files[payload.roofReference.path]);
+  assert.ok(files[payload.blueprint.path]);
+  assert.equal(Object.keys(files).filter(name => name.startsWith('photos/')).length, 2);
+});
+
+test('Gradium REST adapter uses language and preserves manual fallback without invented evidence', async () => {
+  let called = false;
+  const response = await transcribe(Buffer.from('audio'), 'de', {
+    key: 'test-key', decode: async bytes => bytes,
+    fetcher: async (url, options) => {
+      called = true;
+      assert.deepEqual(JSON.parse(new URL(url).searchParams.get('json_config')), { language: 'de' });
+      assert.equal(options.headers['Content-Type'], 'audio/wav');
+      return new Response('{"type":"text","text":"Vier Personen."}\n{"type":"end_text"}');
+    },
+  });
+  assert.equal(called, true);
+  assert.deepEqual(response, { text: 'Vier Personen.', source: 'gradium' });
+  assert.deepEqual(await transcribe(Buffer.alloc(0), 'en', { key: '' }),
+    { text: '', source: 'manual_required', reason: 'stt_not_configured' });
+});
